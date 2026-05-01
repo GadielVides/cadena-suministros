@@ -1,0 +1,39 @@
+## Node/TypeScript
+node_modules/
+dist/
+build/
+coverage/
+
+## Environment
+.env
+.env.*
+!.env.example
+
+## Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+## OS/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+## Mobile (React Native/Expo)
+mobile/.expo/
+mobile/.expo-shared/
+mobile/android/.gradle/
+mobile/android/app/build/
+mobile/android/build/
+mobile/ios/Pods/
+mobile/ios/build/
+
+## Web
+web/.next/
+web/out/
+web/.vercel/
+web/.turbo/
