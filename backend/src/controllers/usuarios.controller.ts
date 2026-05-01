@@ -1,0 +1,222 @@
+import { Request, Response } from 'express';
+import bcrypt from 'bcryptjs';
+import pool from '../db/pool';
+
+interface UsuarioRow {
+  id_usuario: number;
+  id_rol: number;
+  id_sucursal: number | null;
+  nombre: string;
+  email: string;
+  activo: boolean;
+}
+
+const parseId = (value: string): number | null => {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+export const listarUsuarios = async (
+  _req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const { rows } = await pool.query<UsuarioRow>(
+      `
+      SELECT id_usuario, id_rol, id_sucursal, nombre, email, activo
+      FROM usuarios
+      WHERE activo = true
+      ORDER BY id_usuario
+      `
+    );
+
+    res.json({ ok: true, data: rows });
+  } catch {
+    res.status(500).json({ ok: false, mensaje: 'Error al listar usuarios' });
+  }
+};
+
+export const obtenerUsuario = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const idUsuario = parseId(req.params.id);
+
+    if (!idUsuario) {
+      res.status(400).json({ ok: false, mensaje: 'Id de usuario invalido' });
+      return;
+    }
+
+    const { rows } = await pool.query<UsuarioRow>(
+      `
+      SELECT id_usuario, id_rol, id_sucursal, nombre, email, activo
+      FROM usuarios
+      WHERE id_usuario = $1 AND activo = true
+      `,
+      [idUsuario]
+    );
+
+    if (rows.length === 0) {
+      res.status(404).json({ ok: false, mensaje: 'Usuario no encontrado' });
+      return;
+    }
+
+    res.json({ ok: true, data: rows[0] });
+  } catch {
+    res.status(500).json({ ok: false, mensaje: 'Error al obtener usuario' });
+  }
+};
+
+export const crearUsuario = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const { nombre, email, password, id_rol, id_sucursal } = req.body as {
+      nombre?: string;
+      email?: string;
+      password?: string;
+      id_rol?: number;
+      id_sucursal?: number | null;
+    };
+
+    if (!nombre || !email || !password || !id_rol) {
+      res.status(400).json({ ok: false, mensaje: 'Datos incompletos' });
+      return;
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    const { rows } = await pool.query<UsuarioRow>(
+      `
+      INSERT INTO usuarios (nombre, email, password, id_rol, id_sucursal, activo)
+      VALUES ($1, $2, $3, $4, $5, true)
+      RETURNING id_usuario, id_rol, id_sucursal, nombre, email, activo
+      `,
+      [nombre, email, hashedPassword, id_rol, id_sucursal ?? null]
+    );
+
+    res.status(201).json({ ok: true, data: rows[0] });
+  } catch {
+    res.status(500).json({ ok: false, mensaje: 'Error al crear usuario' });
+  }
+};
+
+export const actualizarUsuario = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const idUsuario = parseId(req.params.id);
+    const { nombre, email, id_rol, id_sucursal } = req.body as {
+      nombre?: string;
+      email?: string;
+      id_rol?: number;
+      id_sucursal?: number | null;
+    };
+
+    if (!idUsuario) {
+      res.status(400).json({ ok: false, mensaje: 'Id de usuario invalido' });
+      return;
+    }
+
+    if (!nombre || !email || !id_rol) {
+      res.status(400).json({ ok: false, mensaje: 'Datos incompletos' });
+      return;
+    }
+
+    const { rows } = await pool.query<UsuarioRow>(
+      `
+      UPDATE usuarios
+      SET nombre = $1, email = $2, id_rol = $3, id_sucursal = $4
+      WHERE id_usuario = $5 AND activo = true
+      RETURNING id_usuario, id_rol, id_sucursal, nombre, email, activo
+      `,
+      [nombre, email, id_rol, id_sucursal ?? null, idUsuario]
+    );
+
+    if (rows.length === 0) {
+      res.status(404).json({ ok: false, mensaje: 'Usuario no encontrado' });
+      return;
+    }
+
+    res.json({ ok: true, data: rows[0] });
+  } catch {
+    res.status(500).json({ ok: false, mensaje: 'Error al actualizar usuario' });
+  }
+};
+
+export const actualizarPassword = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const idUsuario = parseId(req.params.id);
+    const { password } = req.body as { password?: string };
+
+    if (!idUsuario) {
+      res.status(400).json({ ok: false, mensaje: 'Id de usuario invalido' });
+      return;
+    }
+
+    if (!password) {
+      res.status(400).json({ ok: false, mensaje: 'Password requerido' });
+      return;
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    const { rows } = await pool.query<UsuarioRow>(
+      `
+      UPDATE usuarios
+      SET password = $1
+      WHERE id_usuario = $2 AND activo = true
+      RETURNING id_usuario, id_rol, id_sucursal, nombre, email, activo
+      `,
+      [hashedPassword, idUsuario]
+    );
+
+    if (rows.length === 0) {
+      res.status(404).json({ ok: false, mensaje: 'Usuario no encontrado' });
+      return;
+    }
+
+    res.json({ ok: true, data: rows[0] });
+  } catch {
+    res.status(500).json({ ok: false, mensaje: 'Error al actualizar password' });
+  }
+};
+
+export const eliminarUsuario = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const idUsuario = parseId(req.params.id);
+
+    if (!idUsuario) {
+      res.status(400).json({ ok: false, mensaje: 'Id de usuario invalido' });
+      return;
+    }
+
+    const { rows } = await pool.query<UsuarioRow>(
+      `
+      UPDATE usuarios
+      SET activo = false
+      WHERE id_usuario = $1 AND activo = true
+      RETURNING id_usuario, id_rol, id_sucursal, nombre, email, activo
+      `,
+      [idUsuario]
+    );
+
+    if (rows.length === 0) {
+      res.status(404).json({ ok: false, mensaje: 'Usuario no encontrado' });
+      return;
+    }
+
+    res.json({ ok: true, data: rows[0] });
+  } catch {
+    res.status(500).json({ ok: false, mensaje: 'Error al eliminar usuario' });
+  }
+};

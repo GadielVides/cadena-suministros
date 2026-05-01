@@ -1,0 +1,241 @@
+import { Request, Response } from 'express';
+import pool from '../db/pool';
+
+interface LogisticaRow {
+  id_logistica: number;
+  id_pedido: number;
+  id_repartidor: number;
+  id_admin: number;
+  id_vehiculo: number;
+  estado: string;
+  fecha_creacion: Date;
+  repartidor_nombre?: string;
+  repartidor_apellido?: string;
+  vehiculo_placa?: string;
+  pedido_direccion?: string;
+  pedido_estado?: string;
+}
+
+const parseId = (value: string | string[] | undefined): number | null => {
+  const rawValue = Array.isArray(value) ? value[0] : value;
+
+  if (!rawValue) {
+    return null;
+  }
+
+  const parsed = Number.parseInt(rawValue, 10);
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+export const listarLogistica = async (
+  _req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const { rows } = await pool.query<LogisticaRow>(
+      `
+      SELECT l.id_logistica, l.id_pedido, l.id_repartidor, l.id_admin, l.id_vehiculo,
+             l.estado, l.fecha_creacion,
+             u.nombre AS repartidor_nombre, u.apellido AS repartidor_apellido,
+             v.placa AS vehiculo_placa,
+             p.direccion_entrega AS pedido_direccion,
+             p.estado AS pedido_estado
+      FROM logistica l
+      INNER JOIN usuarios u ON u.id_usuario = l.id_repartidor
+      INNER JOIN vehiculos v ON v.id_vehiculo = l.id_vehiculo
+      INNER JOIN pedidos p ON p.id_pedido = l.id_pedido
+      ORDER BY l.id_logistica DESC
+      `
+    );
+
+    res.json({ ok: true, data: rows });
+  } catch {
+    res.status(500).json({ ok: false, mensaje: 'Error al listar logistica' });
+  }
+};
+
+export const obtenerLogistica = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const idLogistica = parseId(req.params.id);
+
+    if (!idLogistica) {
+      res.status(400).json({ ok: false, mensaje: 'Id de logistica invalido' });
+      return;
+    }
+
+    const { rows } = await pool.query<LogisticaRow>(
+      `
+      SELECT l.id_logistica, l.id_pedido, l.id_repartidor, l.id_admin, l.id_vehiculo,
+             l.estado, l.fecha_creacion,
+             u.nombre AS repartidor_nombre, u.apellido AS repartidor_apellido,
+             v.placa AS vehiculo_placa,
+             p.direccion_entrega AS pedido_direccion,
+             p.estado AS pedido_estado
+      FROM logistica l
+      INNER JOIN usuarios u ON u.id_usuario = l.id_repartidor
+      INNER JOIN vehiculos v ON v.id_vehiculo = l.id_vehiculo
+      INNER JOIN pedidos p ON p.id_pedido = l.id_pedido
+      WHERE l.id_logistica = $1
+      `,
+      [idLogistica]
+    );
+
+    if (rows.length === 0) {
+      res.status(404).json({ ok: false, mensaje: 'Logistica no encontrada' });
+      return;
+    }
+
+    res.json({ ok: true, data: rows[0] });
+  } catch {
+    res.status(500).json({ ok: false, mensaje: 'Error al obtener logistica' });
+  }
+};
+
+export const crearLogistica = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  if (!req.usuario) {
+    res.status(401).json({ ok: false, mensaje: 'No autenticado' });
+    return;
+  }
+
+  const { id_pedido, id_repartidor, id_vehiculo } = req.body as {
+    id_pedido?: number;
+    id_repartidor?: number;
+    id_vehiculo?: number;
+  };
+
+  if (!id_pedido || !id_repartidor || !id_vehiculo) {
+    res.status(400).json({ ok: false, mensaje: 'Datos incompletos' });
+    return;
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    const pedidoResult = await client.query<{ id_pedido: number }>(
+      'SELECT id_pedido FROM pedidos WHERE id_pedido = $1 FOR UPDATE',
+      [id_pedido]
+    );
+
+    if (pedidoResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ ok: false, mensaje: 'Pedido no encontrado' });
+      return;
+    }
+
+    const logisticaResult = await client.query<LogisticaRow>(
+      `
+      INSERT INTO logistica (id_pedido, id_repartidor, id_admin, id_vehiculo, estado, fecha_creacion)
+      VALUES ($1, $2, $3, $4, 'asignado', NOW())
+      RETURNING id_logistica, id_pedido, id_repartidor, id_admin, id_vehiculo, estado, fecha_creacion
+      `,
+      [id_pedido, id_repartidor, req.usuario.id_usuario, id_vehiculo]
+    );
+
+    const logistica = logisticaResult.rows[0];
+
+    await client.query(
+      'UPDATE pedidos SET estado = $1 WHERE id_pedido = $2',
+      ['en_camino', id_pedido]
+    );
+
+    await client.query(
+      `
+      INSERT INTO entregas (id_logistica, fecha_inicio_ruta, fecha_entrega, direccion_destino_real, nombre_receptor, observaciones)
+      VALUES ($1, NULL, NULL, NULL, NULL, NULL)
+      `,
+      [logistica.id_logistica]
+    );
+
+    await client.query('COMMIT');
+
+    res.status(201).json({ ok: true, data: logistica });
+  } catch {
+    await client.query('ROLLBACK');
+    res.status(500).json({ ok: false, mensaje: 'Error al crear logistica' });
+  } finally {
+    client.release();
+  }
+};
+
+export const actualizarEstadoLogistica = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const idLogistica = parseId(req.params.id);
+    const { estado } = req.body as { estado?: string };
+
+    if (!idLogistica) {
+      res.status(400).json({ ok: false, mensaje: 'Id de logistica invalido' });
+      return;
+    }
+
+    if (!estado) {
+      res.status(400).json({ ok: false, mensaje: 'Estado requerido' });
+      return;
+    }
+
+    const { rows } = await pool.query<LogisticaRow>(
+      `
+      UPDATE logistica
+      SET estado = $1
+      WHERE id_logistica = $2
+      RETURNING id_logistica, id_pedido, id_repartidor, id_admin, id_vehiculo, estado, fecha_creacion
+      `,
+      [estado, idLogistica]
+    );
+
+    if (rows.length === 0) {
+      res.status(404).json({ ok: false, mensaje: 'Logistica no encontrada' });
+      return;
+    }
+
+    res.json({ ok: true, data: rows[0] });
+  } catch {
+    res.status(500).json({ ok: false, mensaje: 'Error al actualizar logistica' });
+  }
+};
+
+export const listarLogisticaPorRepartidor = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const idRepartidor = parseId(req.params.id_usuario);
+
+    if (!idRepartidor) {
+      res.status(400).json({ ok: false, mensaje: 'Id de repartidor invalido' });
+      return;
+    }
+
+    const { rows } = await pool.query<LogisticaRow>(
+      `
+      SELECT l.id_logistica, l.id_pedido, l.id_repartidor, l.id_admin, l.id_vehiculo,
+             l.estado, l.fecha_creacion,
+             u.nombre AS repartidor_nombre, u.apellido AS repartidor_apellido,
+             v.placa AS vehiculo_placa,
+             p.direccion_entrega AS pedido_direccion,
+             p.estado AS pedido_estado
+      FROM logistica l
+      INNER JOIN usuarios u ON u.id_usuario = l.id_repartidor
+      INNER JOIN vehiculos v ON v.id_vehiculo = l.id_vehiculo
+      INNER JOIN pedidos p ON p.id_pedido = l.id_pedido
+      WHERE l.id_repartidor = $1 AND l.estado IN ('asignado', 'en_ruta')
+      ORDER BY l.id_logistica DESC
+      `,
+      [idRepartidor]
+    );
+
+    res.json({ ok: true, data: rows });
+  } catch {
+    res.status(500).json({ ok: false, mensaje: 'Error al listar logistica' });
+  }
+};

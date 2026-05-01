@@ -1,0 +1,140 @@
+import { Request, Response } from 'express';
+import pool from '../db/pool';
+
+interface PedidoRow {
+  id_pedido: number;
+  id_venta: number;
+  id_cliente: number;
+  direccion_entrega: string;
+  fecha_estimada: Date | null;
+  estado: string;
+  cliente_nombre?: string;
+  cliente_apellido?: string;
+  venta_total?: number;
+  venta_estado?: string;
+}
+
+const parseId = (value: string | string[] | undefined): number | null => {
+  const rawValue = Array.isArray(value) ? value[0] : value;
+
+  if (!rawValue) {
+    return null;
+  }
+
+  const parsed = Number.parseInt(rawValue, 10);
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+export const listarPedidos = async (
+  _req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const { rows } = await pool.query<PedidoRow>(
+      `
+      SELECT
+        p.id_pedido,
+        p.id_venta,
+        p.id_cliente,
+        p.direccion_entrega,
+        p.fecha_estimada,
+        p.estado,
+        c.nombre AS cliente_nombre,
+        c.apellido AS cliente_apellido,
+        v.total AS venta_total,
+        v.estado AS venta_estado
+      FROM pedidos p
+      INNER JOIN clientes c ON c.id_cliente = p.id_cliente
+      INNER JOIN ventas v ON v.id_venta = p.id_venta
+      ORDER BY p.id_pedido DESC
+      `
+    );
+
+    res.json({ ok: true, data: rows });
+  } catch {
+    res.status(500).json({ ok: false, mensaje: 'Error al listar pedidos' });
+  }
+};
+
+export const obtenerPedido = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const idPedido = parseId(req.params.id);
+
+    if (!idPedido) {
+      res.status(400).json({ ok: false, mensaje: 'Id de pedido invalido' });
+      return;
+    }
+
+    const { rows } = await pool.query<PedidoRow>(
+      `
+      SELECT
+        p.id_pedido,
+        p.id_venta,
+        p.id_cliente,
+        p.direccion_entrega,
+        p.fecha_estimada,
+        p.estado,
+        c.nombre AS cliente_nombre,
+        c.apellido AS cliente_apellido,
+        v.total AS venta_total,
+        v.estado AS venta_estado
+      FROM pedidos p
+      INNER JOIN clientes c ON c.id_cliente = p.id_cliente
+      INNER JOIN ventas v ON v.id_venta = p.id_venta
+      WHERE p.id_pedido = $1
+      `,
+      [idPedido]
+    );
+
+    if (rows.length === 0) {
+      res.status(404).json({ ok: false, mensaje: 'Pedido no encontrado' });
+      return;
+    }
+
+    res.json({ ok: true, data: rows[0] });
+  } catch {
+    res.status(500).json({ ok: false, mensaje: 'Error al obtener pedido' });
+  }
+};
+
+export const actualizarEstadoPedido = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const idPedido = parseId(req.params.id);
+    const { estado } = req.body as { estado?: string };
+
+    if (!idPedido) {
+      res.status(400).json({ ok: false, mensaje: 'Id de pedido invalido' });
+      return;
+    }
+
+    if (!estado) {
+      res.status(400).json({ ok: false, mensaje: 'Estado requerido' });
+      return;
+    }
+
+    const { rows } = await pool.query<PedidoRow>(
+      `
+      UPDATE pedidos
+      SET estado = $1
+      WHERE id_pedido = $2
+      RETURNING id_pedido, id_venta, id_cliente, direccion_entrega, fecha_estimada, estado
+      `,
+      [estado, idPedido]
+    );
+
+    if (rows.length === 0) {
+      res.status(404).json({ ok: false, mensaje: 'Pedido no encontrado' });
+      return;
+    }
+
+    res.json({ ok: true, data: rows[0] });
+  } catch {
+    res.status(500).json({ ok: false, mensaje: 'Error al actualizar pedido' });
+  }
+};
