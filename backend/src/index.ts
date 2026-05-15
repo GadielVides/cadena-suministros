@@ -23,6 +23,8 @@ import trackingRoutes from './routes/tracking.routes';
 import trackingGpsRoutes from './routes/tracking-gps.routes';
 import reclamosRoutes from './routes/reclamos.routes';
 import { errorHandler } from './middlewares/error.middleware';
+import swaggerUi from 'swagger-ui-express';
+import { swaggerSpec } from './docs/swagger';
 
 dotenv.config();
 
@@ -42,6 +44,11 @@ app.get('/health', async (req, res) => {
   } catch (error) {
     res.status(500).json({ ok: false, mensaje: 'Error al conectar con la BD' });
   }
+});
+
+app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+app.get('/api/docs.json', (req, res) => {
+  res.json(swaggerSpec);
 });
 
 // Rutas API

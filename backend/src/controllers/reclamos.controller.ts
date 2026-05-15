@@ -28,32 +28,16 @@ const parseId = (value: string | string[] | undefined): number | null => {
   return Number.isNaN(parsed) ? null : parsed;
 };
 
-const parsePagination = (
-  paginaRaw: string | string[] | undefined,
-  limiteRaw: string | string[] | undefined
-): { pagina: number; limite: number; offset: number } => {
-  const paginaValue = Array.isArray(paginaRaw) ? paginaRaw[0] : paginaRaw;
-  const limiteValue = Array.isArray(limiteRaw) ? limiteRaw[0] : limiteRaw;
-
-  const pagina = Number.parseInt(paginaValue ?? '1', 10);
-  const limite = Number.parseInt(limiteValue ?? '20', 10);
-
-  const safePagina = Number.isNaN(pagina) || pagina < 1 ? 1 : pagina;
-  const safeLimite = Number.isNaN(limite) || limite < 1 ? 20 : limite;
-  const offset = (safePagina - 1) * safeLimite;
-
-  return { pagina: safePagina, limite: safeLimite, offset };
-};
-
 export const listarReclamos = async (
   req: Request,
   res: Response
 ): Promise<void> => {
   try {
-    const { pagina, limite, offset } = parsePagination(
-      req.query.pagina,
-      req.query.limite
-    );
+    const pagina = parseInt(String(req.query.pagina ?? '1'), 10);
+    const limite = parseInt(String(req.query.limite ?? '20'), 10);
+    const safePagina = Number.isNaN(pagina) || pagina < 1 ? 1 : pagina;
+    const safeLimite = Number.isNaN(limite) || limite < 1 ? 20 : limite;
+    const offset = (safePagina - 1) * safeLimite;
 
     const totalResult = await pool.query<{ total: string }>(
       'SELECT COUNT(*) AS total FROM reclamos'
@@ -75,7 +59,7 @@ export const listarReclamos = async (
       [limite, offset]
     );
 
-    res.json({ ok: true, data: rows, total, pagina, limite });
+    res.json({ ok: true, data: rows, total, pagina: safePagina, limite: safeLimite });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar reclamos' });
   }

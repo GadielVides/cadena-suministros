@@ -67,6 +67,8 @@ cadena-suministros/
 ├── backend/                        # API REST — Node.js + TypeScript
 │   ├── src/
 │   │   ├── index.ts                # Entry point, configura Express
+│   │   ├── docs/
+│   │   │   └── swagger.ts           # Configuracion OpenAPI/Swagger
 │   │   ├── db/
 │   │   │   └── pool.ts             # Pool de conexiones PostgreSQL
 │   │   ├── middlewares/
@@ -195,20 +197,36 @@ Pool de conexiones a PostgreSQL usando la librería `pg`.
 - Monta todas las rutas bajo el prefijo `/api/v1`
 - Registra el middleware global de errores al final
 - Expone `GET /health` para verificar estado del servidor y DB
+- Expone `GET /api/docs` (Swagger UI) y `GET /api/docs.json` (OpenAPI JSON)
+
+#### `src/docs/swagger.ts`
+- Configura OpenAPI 3.0 con BearerAuth
+- Define servidor base `/api/v1` y respuestas estandar
 
 #### `src/types/express.d.ts`
 Extiende el tipo `Request` de Express para agregar el usuario autenticado:
 ```typescript
-declare namespace Express {
-  interface Request {
-    usuario?: {
-      id_usuario: number;
-      id_rol: number;
-      id_sucursal: number | null;
-    };
+declare global {
+  namespace Express {
+    interface Request {
+      usuario?: {
+        id_usuario: number;
+        id_rol: number;
+        id_sucursal: number | null;
+      };
+    }
   }
 }
+
+export {};
 ```
+
+### Documentacion API (Swagger)
+
+La documentacion OpenAPI se genera desde los comentarios `@openapi` en rutas.
+
+- UI: `/api/docs`
+- JSON: `/api/docs.json`
 
 ### Patrón de rutas y controladores
 

@@ -7,9 +7,11 @@ interface CategoriaRow {
   descripcion: string | null;
 }
 
-const parseId = (value: string): number | null => {
-  const parsed = Number.parseInt(value, 10);
-  return Number.isNaN(parsed) ? null : parsed;
+const parseId = (value: string | string[] | undefined): number | null => {
+  const rawValue = Array.isArray(value) ? value[0] : value;
+  if (!rawValue) return null;
+  const parsed = parseInt(rawValue, 10);
+  return isNaN(parsed) ? null : parsed;
 };
 
 export const listarCategorias = async (
