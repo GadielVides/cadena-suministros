@@ -42,6 +42,7 @@ app.get('/health', async (req, res) => {
     await pool.query('SELECT 1');
     res.json({ ok: true, data: { status: 'ok', db: 'conectada' } });
   } catch (error) {
+    console.error('DB Error:', error); // ← agrega esta línea
     res.status(500).json({ ok: false, mensaje: 'Error al conectar con la BD' });
   }
 });
