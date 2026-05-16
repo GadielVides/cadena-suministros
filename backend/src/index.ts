@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import helmet from 'helmet';
 import pool from './db/pool';
 import authRoutes from './routes/auth.routes';
 import rolesRoutes from './routes/roles.routes';
@@ -25,6 +26,7 @@ import reclamosRoutes from './routes/reclamos.routes';
 import { errorHandler } from './middlewares/error.middleware';
 import swaggerUi from 'swagger-ui-express';
 import { swaggerSpec } from './docs/swagger';
+import { globalLimiter } from './middlewares/rate-limit.middleware';
 
 dotenv.config();
 
@@ -33,8 +35,16 @@ const PORT = process.env.PORT || 3000;
 const apiPrefix = '/api/v1';
 
 // Middlewares
-app.use(cors());
+app.use(
+  cors({
+    origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    allowedHeaders: ['Content-Type', 'Authorization']
+  })
+);
+app.use(helmet());
 app.use(express.json());
+app.use(globalLimiter);
 
 // Ruta de salud
 app.get('/health', async (req, res) => {

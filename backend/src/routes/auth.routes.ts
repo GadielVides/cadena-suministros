@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { login, logout, me, refreshToken, register } from '../controllers/auth.controller';
 import { verificarToken } from '../middlewares/auth.middleware';
+import { authLimiter } from '../middlewares/rate-limit.middleware';
+import { validate } from '../middlewares/validate.middleware';
+import { loginSchema, registerSchema } from '../schemas/auth.schema';
 
 const router = Router();
 
@@ -131,8 +134,8 @@ const router = Router();
  *         $ref: '#/components/responses/ServerError'
  */
 
-router.post('/login', login);
-router.post('/register', register);
+router.post('/login', authLimiter, validate(loginSchema), login);
+router.post('/register', authLimiter, validate(registerSchema), register);
 router.post('/refresh', refreshToken);
 router.post('/logout', verificarToken, logout);
 router.get('/me', verificarToken, me);
