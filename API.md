@@ -40,6 +40,41 @@ Listas paginadas:
 
 ## 3) Autenticacion con JWT (token)
 
+### 3.0 Registro publico
+
+Endpoint:
+- POST /auth/register
+
+Body:
+```json
+{
+  "nombre": "Maria",
+  "apellido": "Lopez",
+  "email": "maria@correo.com",
+  "password": "123456",
+  "id_rol": 2
+}
+```
+
+Respuesta:
+```json
+{
+  "ok": true,
+  "data": {
+    "token": "<JWT>",
+    "refresh_token": "<REFRESH>",
+    "usuario": {
+      "id_usuario": 10,
+      "id_rol": 2,
+      "id_sucursal": null,
+      "nombre": "Maria",
+      "apellido": "Lopez",
+      "email": "maria@correo.com"
+    }
+  }
+}
+```
+
 ### 3.1 Login
 
 Endpoint:
