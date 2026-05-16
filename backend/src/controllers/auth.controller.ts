@@ -8,6 +8,7 @@ interface UsuarioRow {
   id_rol: number;
   id_sucursal: number | null;
   nombre: string;
+  apellido?: string | null;
   email: string;
   password: string;
   activo: boolean;
@@ -141,6 +142,75 @@ export const login = async (req: Request, res: Response): Promise<void> => {
           id_rol: usuario.id_rol,
           id_sucursal: usuario.id_sucursal,
           nombre: usuario.nombre,
+          email: usuario.email,
+        },
+      },
+    });
+  } catch (error) {
+    const mensaje = error instanceof Error ? error.message : 'Error interno del servidor';
+    res.status(500).json({ ok: false, mensaje });
+  }
+};
+
+export const register = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { nombre, apellido, email, password, id_rol } = req.body as {
+      nombre?: string;
+      apellido?: string;
+      email?: string;
+      password?: string;
+      id_rol?: number;
+    };
+
+    if (!nombre || !apellido || !email || !password) {
+      res.status(400).json({ ok: false, mensaje: 'Datos requeridos incompletos' });
+      return;
+    }
+
+    const existe = await pool.query<{ existe: number }>(
+      'SELECT 1 AS existe FROM usuarios WHERE email = $1 LIMIT 1',
+      [email]
+    );
+
+    if (existe.rows.length > 0) {
+      res.status(409).json({ ok: false, mensaje: 'Email ya registrado' });
+      return;
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const rolAsignado = id_rol ?? 2;
+
+    const { rows } = await pool.query<UsuarioRow>(
+      `
+      INSERT INTO usuarios (nombre, apellido, email, password, id_rol, id_sucursal, id_vehiculo, activo)
+      VALUES ($1, $2, $3, $4, $5, NULL, NULL, true)
+      RETURNING id_usuario, id_rol, id_sucursal, nombre, apellido, email, password, activo
+      `,
+      [nombre, apellido, email, passwordHash, rolAsignado]
+    );
+
+    const usuario = rows[0];
+
+    const payload = {
+      id_usuario: usuario.id_usuario,
+      id_rol: usuario.id_rol,
+      id_sucursal: usuario.id_sucursal,
+    };
+
+    const token = signAccessToken(payload);
+    const refresh_token = signRefreshToken(payload);
+
+    res.status(201).json({
+      ok: true,
+      data: {
+        token,
+        refresh_token,
+        usuario: {
+          id_usuario: usuario.id_usuario,
+          id_rol: usuario.id_rol,
+          id_sucursal: usuario.id_sucursal,
+          nombre: usuario.nombre,
+          apellido: usuario.apellido ?? null,
           email: usuario.email,
         },
       },

@@ -15,6 +15,20 @@ const options: swaggerJsdoc.Options = {
           scheme: 'bearer',
           bearerFormat: 'JWT'
         }
+      },
+      responses: {
+        Ok: {
+          description: 'Respuesta exitosa'
+        },
+        BadRequest: {
+          description: 'Solicitud invalida'
+        },
+        Unauthorized: {
+          description: 'No autorizado'
+        },
+        ServerError: {
+          description: 'Error interno del servidor'
+        }
       }
     }
   },
