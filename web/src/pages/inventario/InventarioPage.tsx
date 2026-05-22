@@ -1,5 +1,182 @@
+import { useMemo, useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Plus, Pencil, Boxes } from 'lucide-react'
 import { PageTitle } from '../../components/ui/PageTitle'
+import { GlassButton } from '../../components/ui/GlassButton'
+import { GlassModal } from '../../components/ui/GlassModal'
+import { DataTable, Column } from '../../components/ui/DataTable'
+import api from '../../api/axios'
+
+interface Inventario {
+  id_inventario: number
+  id_bodega: number
+  id_producto: number
+  cantidad: number
+  stock_minimo: number
+  stock_maximo: number
+  bodega_nombre: string
+  producto_nombre: string
+}
+
+interface Opcion {
+  id_bodega?: number
+  id_producto?: number
+  nombre: string
+}
+
+interface InvForm {
+  id_bodega: string
+  id_producto: string
+  stock_minimo: string
+  stock_maximo: string
+}
+
+const EMPTY: InvForm = { id_bodega: '', id_producto: '', stock_minimo: '0', stock_maximo: '0' }
+
 export function InventarioPage() {
-  return <><PageTitle title="Inventario" subtitle="Stock por bodega" />
-    <p className="text-white/60">Módulo en construcción.</p></>
+  const qc = useQueryClient()
+  const [modal, setModal] = useState<{ open: boolean; editing: Inventario | null }>({ open: false, editing: null })
+  const [form, setForm] = useState<InvForm>(EMPTY)
+  const [apiError, setApiError] = useState('')
+
+  const { data: inventario = [], isLoading, error } = useQuery<Inventario[]>({
+    queryKey: ['inventario'],
+    queryFn: async () => { const { data } = await api.get('/inventario'); return data.data ?? [] },
+  })
+
+  const { data: bodegas = [] } = useQuery<Opcion[]>({
+    queryKey: ['bodegas', 'for-inventario'],
+    queryFn: async () => { const { data } = await api.get('/bodegas'); return data.data ?? [] },
+  })
+
+  const { data: productos = [] } = useQuery<Opcion[]>({
+    queryKey: ['productos', 'for-inventario'],
+    queryFn: async () => {
+      const { data } = await api.get('/productos?pagina=1&limite=500')
+      return data.data ?? []
+    },
+  })
+
+  const save = useMutation({
+    mutationFn: (f: InvForm) => {
+      if (modal.editing) {
+        return api.put(`/inventario/${modal.editing.id_inventario}`, {
+          stock_minimo: Number(f.stock_minimo),
+          stock_maximo: Number(f.stock_maximo),
+        })
+      }
+      return api.post('/inventario', {
+        id_bodega: Number(f.id_bodega),
+        id_producto: Number(f.id_producto),
+        stock_minimo: Number(f.stock_minimo),
+        stock_maximo: Number(f.stock_maximo),
+      })
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['inventario'] }); closeModal() },
+    onError: (e: unknown) => setApiError((e as { response?: { data?: { mensaje?: string } } })?.response?.data?.mensaje ?? 'Error al guardar'),
+  })
+
+  const openCreate = () => { setForm(EMPTY); setApiError(''); setModal({ open: true, editing: null }) }
+  const openEdit = (i: Inventario) => {
+    setForm({
+      id_bodega: String(i.id_bodega),
+      id_producto: String(i.id_producto),
+      stock_minimo: String(i.stock_minimo),
+      stock_maximo: String(i.stock_maximo),
+    })
+    setApiError('')
+    setModal({ open: true, editing: i })
+  }
+  const closeModal = () => setModal({ open: false, editing: null })
+  const set = (k: keyof InvForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setForm((f) => ({ ...f, [k]: e.target.value }))
+
+  const columns: Column<Inventario>[] = [
+    { key: 'id_inventario', label: 'ID', className: 'w-16 text-white/40' },
+    { key: 'producto_nombre', label: 'Producto', render: (r) => (
+      <div className="flex items-center gap-2">
+        <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#12C2E9]/30 to-[#2575FC]/30 flex items-center justify-center flex-shrink-0">
+          <Boxes size={13} strokeWidth={1.5} className="text-[#A29BFE]" />
+        </div>
+        <span className="font-medium text-white">{r.producto_nombre}</span>
+      </div>
+    )},
+    { key: 'bodega_nombre', label: 'Bodega', render: (r) => <span className="text-white/70">{r.bodega_nombre}</span> },
+    { key: 'cantidad', label: 'Cantidad actual', render: (r) => (
+      <span className={`font-semibold ${r.cantidad <= r.stock_minimo ? 'text-red-400' : 'text-white'}`}>{r.cantidad}</span>
+    )},
+    { key: 'stock_minimo', label: 'Stock minimo' },
+    { key: 'stock_maximo', label: 'Stock maximo' },
+  ]
+
+  const warning = useMemo(() => modal.editing ? 'La cantidad no se edita aqui. Solo se ajusta stock minimo/maximo.' : '', [modal.editing])
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-6">
+        <PageTitle title="Inventario" subtitle="Stock por bodega" />
+        <GlassButton id="btn-nuevo-inventario" variant="primary" onClick={openCreate}>
+          <Plus size={15} strokeWidth={1.5} /> Nuevo registro
+        </GlassButton>
+      </div>
+
+      <DataTable
+        columns={columns}
+        data={inventario}
+        isLoading={isLoading}
+        error={error ? 'Error al cargar inventario' : null}
+        keyExtractor={(r) => r.id_inventario}
+        actions={(r) => (
+          <div className="flex items-center justify-end gap-2">
+            <button onClick={() => openEdit(r)} className="glass-btn p-1.5 text-[#A29BFE]" title="Editar min/max">
+              <Pencil size={14} strokeWidth={1.5} />
+            </button>
+          </div>
+        )}
+      />
+
+      <GlassModal open={modal.open} onClose={closeModal} title={modal.editing ? 'Editar inventario' : 'Nuevo inventario'}>
+        <form onSubmit={(e) => { e.preventDefault(); save.mutate(form) }} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="text-white/70 text-sm font-medium block mb-1.5">Bodega *</label>
+              <select value={form.id_bodega} onChange={set('id_bodega')} disabled={!!modal.editing} required
+                className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none disabled:opacity-60">
+                <option value="">Selecciona bodega</option>
+                {bodegas.map((b) => <option key={b.id_bodega} value={b.id_bodega}>{b.nombre}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-white/70 text-sm font-medium block mb-1.5">Producto *</label>
+              <select value={form.id_producto} onChange={set('id_producto')} disabled={!!modal.editing} required
+                className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none disabled:opacity-60">
+                <option value="">Selecciona producto</option>
+                {productos.map((p) => <option key={p.id_producto} value={p.id_producto}>{p.nombre}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="text-white/70 text-sm font-medium block mb-1.5">Stock minimo *</label>
+              <input type="number" min="0" value={form.stock_minimo} onChange={set('stock_minimo')} required
+                className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none focus:border-[#6A11CB]/60" />
+            </div>
+            <div>
+              <label className="text-white/70 text-sm font-medium block mb-1.5">Stock maximo *</label>
+              <input type="number" min="0" value={form.stock_maximo} onChange={set('stock_maximo')} required
+                className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none focus:border-[#6A11CB]/60" />
+            </div>
+          </div>
+          {warning && <p className="text-amber-300 text-sm bg-amber-400/10 border border-amber-300/20 rounded-xl px-3 py-2">{warning}</p>}
+          {apiError && <p className="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">{apiError}</p>}
+          <div className="flex gap-3 pt-1">
+            <GlassButton type="button" variant="glass" className="flex-1" onClick={closeModal}>Cancelar</GlassButton>
+            <GlassButton type="submit" variant="primary" className="flex-1" loading={save.isPending}>
+              {modal.editing ? 'Guardar cambios' : 'Crear registro'}
+            </GlassButton>
+          </div>
+        </form>
+      </GlassModal>
+    </div>
+  )
 }
