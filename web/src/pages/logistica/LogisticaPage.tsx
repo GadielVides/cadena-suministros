@@ -1,5 +1,183 @@
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus, Route, Pencil, Search } from 'lucide-react'
 import { PageTitle } from '../../components/ui/PageTitle'
+import { DataTable, Column } from '../../components/ui/DataTable'
+import { GlassButton } from '../../components/ui/GlassButton'
+import { GlassModal } from '../../components/ui/GlassModal'
+import api from '../../api/axios'
+
+interface Logistica {
+  id_logistica: number
+  id_pedido: number
+  id_repartidor: number
+  id_vehiculo: number
+  estado: string
+  repartidor_nombre: string
+  repartidor_apellido: string
+  vehiculo_placa: string
+}
+
+interface Pedido { id_pedido: number; estado: string; direccion_entrega: string }
+interface Usuario { id_usuario: number; id_rol: number; nombre: string; apellido: string }
+interface Vehiculo { id_vehiculo: number; placa: string }
+
+const ESTADOS = ['asignado', 'en_ruta', 'completado', 'cancelado']
+
 export function LogisticaPage() {
-  return <><PageTitle title="Logística" subtitle="Asignación de repartidores a pedidos" />
-    <p className="text-white/60">Módulo en construcción.</p></>
+  const qc = useQueryClient()
+  const [createOpen, setCreateOpen] = useState(false)
+  const [editing, setEditing] = useState<Logistica | null>(null)
+  const [repartidorFilter, setRepartidorFilter] = useState('')
+  const [estadoEdit, setEstadoEdit] = useState('')
+  const [form, setForm] = useState({ id_pedido: '', id_repartidor: '', id_vehiculo: '' })
+  const [apiError, setApiError] = useState('')
+
+  const { data: logistica = [], isLoading, error } = useQuery<Logistica[]>({
+    queryKey: ['logistica'],
+    queryFn: async () => { const { data } = await api.get('/logistica'); return data.data ?? [] },
+  })
+  const { data: pedidos = [] } = useQuery<Pedido[]>({
+    queryKey: ['pedidos', 'for-logistica'],
+    queryFn: async () => { const { data } = await api.get('/pedidos'); return (data.data ?? []).filter((p: Pedido) => p.estado === 'pendiente') },
+  })
+  const { data: usuarios = [] } = useQuery<Usuario[]>({
+    queryKey: ['usuarios', 'for-logistica'],
+    queryFn: async () => { const { data } = await api.get('/usuarios'); return (data.data ?? []).filter((u: Usuario) => u.id_rol === 4) },
+  })
+  const { data: vehiculos = [] } = useQuery<Vehiculo[]>({
+    queryKey: ['vehiculos', 'for-logistica'],
+    queryFn: async () => { const { data } = await api.get('/vehiculos'); return data.data ?? [] },
+  })
+
+  const create = useMutation({
+    mutationFn: () => api.post('/logistica', {
+      id_pedido: Number(form.id_pedido),
+      id_repartidor: Number(form.id_repartidor),
+      id_vehiculo: Number(form.id_vehiculo),
+    }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['logistica'] }); qc.invalidateQueries({ queryKey: ['pedidos'] }); setCreateOpen(false); setForm({ id_pedido: '', id_repartidor: '', id_vehiculo: '' }); setApiError('') },
+    onError: (e: unknown) => setApiError((e as { response?: { data?: { mensaje?: string } } })?.response?.data?.mensaje ?? 'Error al crear asignacion'),
+  })
+
+  const updateEstado = useMutation({
+    mutationFn: ({ id, estado }: { id: number; estado: string }) => api.put(`/logistica/${id}/estado`, { estado }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['logistica'] }); setEditing(null); setApiError('') },
+    onError: (e: unknown) => setApiError((e as { response?: { data?: { mensaje?: string } } })?.response?.data?.mensaje ?? 'Error al actualizar estado'),
+  })
+
+  const filterByRepartidor = useMutation({
+    mutationFn: (id: number) => api.get(`/logistica/repartidor/${id}`),
+    onSuccess: (res) => qc.setQueryData(['logistica'], res.data.data ?? []),
+    onError: () => setApiError('No se pudo filtrar por repartidor'),
+  })
+
+  const badge = (estado: string) => (
+    <span className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full font-medium
+      ${estado === 'asignado' ? 'bg-blue-500/15 text-blue-300'
+      : estado === 'en_ruta' ? 'bg-amber-500/15 text-amber-300'
+      : estado === 'completado' ? 'bg-green-500/15 text-green-400'
+      : 'bg-red-500/15 text-red-400'}`}>
+      {estado}
+    </span>
+  )
+
+  const columns: Column<Logistica>[] = [
+    { key: 'id_logistica', label: 'ID', className: 'w-16 text-white/40' },
+    { key: 'id_pedido', label: 'Pedido', render: (r) => <span className="text-white">#{r.id_pedido}</span> },
+    { key: 'repartidor_nombre', label: 'Repartidor', render: (r) => (
+      <div className="flex items-center gap-2">
+        <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#4A00E0]/30 to-[#8E2DE2]/30 flex items-center justify-center">
+          <Route size={13} strokeWidth={1.5} className="text-[#A29BFE]" />
+        </div>
+        <span className="font-medium text-white">{r.repartidor_nombre} {r.repartidor_apellido}</span>
+      </div>
+    )},
+    { key: 'vehiculo_placa', label: 'Vehiculo', render: (r) => <span className="text-white/70">{r.vehiculo_placa}</span> },
+    { key: 'estado', label: 'Estado', render: (r) => badge(r.estado) },
+  ]
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-6">
+        <PageTitle title="Logistica" subtitle="Asignacion de repartidores y vehiculos" />
+        <GlassButton variant="primary" onClick={() => setCreateOpen(true)}>
+          <Plus size={15} strokeWidth={1.5} /> Nueva asignacion
+        </GlassButton>
+      </div>
+
+      <div className="glass-card !p-4 mb-4 flex items-end gap-3">
+        <div className="flex-1">
+          <label className="text-white/70 text-sm font-medium block mb-1.5">Filtrar por repartidor (id_usuario)</label>
+          <input value={repartidorFilter} onChange={(e) => setRepartidorFilter(e.target.value)} className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none" placeholder="Ej: 10" />
+        </div>
+        <GlassButton variant="glass" onClick={() => repartidorFilter ? filterByRepartidor.mutate(Number(repartidorFilter)) : qc.invalidateQueries({ queryKey: ['logistica'] })}>
+          <Search size={14} strokeWidth={1.5} /> Buscar
+        </GlassButton>
+      </div>
+
+      <DataTable
+        columns={columns}
+        data={logistica}
+        isLoading={isLoading}
+        error={error ? 'Error al cargar logistica' : null}
+        keyExtractor={(r) => r.id_logistica}
+        actions={(r) => (
+          <button onClick={() => { setEditing(r); setEstadoEdit(r.estado) }} className="glass-btn p-1.5 text-[#A29BFE]" title="Editar estado">
+            <Pencil size={14} strokeWidth={1.5} />
+          </button>
+        )}
+      />
+
+      <GlassModal open={createOpen} onClose={() => setCreateOpen(false)} title="Nueva asignacion logistica">
+        <form onSubmit={(e) => { e.preventDefault(); create.mutate() }} className="space-y-4">
+          <div>
+            <label className="text-white/70 text-sm font-medium block mb-1.5">Pedido pendiente *</label>
+            <select value={form.id_pedido} onChange={(e) => setForm((f) => ({ ...f, id_pedido: e.target.value }))} required className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
+              <option value="">Selecciona pedido</option>
+              {pedidos.map((p) => <option key={p.id_pedido} value={p.id_pedido}>#{p.id_pedido} · {p.direccion_entrega}</option>)}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="text-white/70 text-sm font-medium block mb-1.5">Repartidor *</label>
+              <select value={form.id_repartidor} onChange={(e) => setForm((f) => ({ ...f, id_repartidor: e.target.value }))} required className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
+                <option value="">Selecciona repartidor</option>
+                {usuarios.map((u) => <option key={u.id_usuario} value={u.id_usuario}>{u.nombre} {u.apellido}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-white/70 text-sm font-medium block mb-1.5">Vehiculo *</label>
+              <select value={form.id_vehiculo} onChange={(e) => setForm((f) => ({ ...f, id_vehiculo: e.target.value }))} required className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
+                <option value="">Selecciona vehiculo</option>
+                {vehiculos.map((v) => <option key={v.id_vehiculo} value={v.id_vehiculo}>{v.placa}</option>)}
+              </select>
+            </div>
+          </div>
+          {apiError && <p className="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">{apiError}</p>}
+          <div className="flex gap-3">
+            <GlassButton type="button" variant="glass" className="flex-1" onClick={() => setCreateOpen(false)}>Cancelar</GlassButton>
+            <GlassButton type="submit" variant="primary" className="flex-1" loading={create.isPending}>Crear</GlassButton>
+          </div>
+        </form>
+      </GlassModal>
+
+      <GlassModal open={!!editing} onClose={() => setEditing(null)} title={`Estado logistica #${editing?.id_logistica ?? ''}`}>
+        <div className="space-y-4">
+          <div>
+            <label className="text-white/70 text-sm font-medium block mb-1.5">Estado *</label>
+            <select value={estadoEdit} onChange={(e) => setEstadoEdit(e.target.value)} className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
+              {ESTADOS.map((e) => <option key={e} value={e}>{e}</option>)}
+            </select>
+          </div>
+          <div className="flex gap-3">
+            <GlassButton variant="glass" className="flex-1" onClick={() => setEditing(null)}>Cancelar</GlassButton>
+            <GlassButton variant="primary" className="flex-1" loading={updateEstado.isPending} onClick={() => editing && updateEstado.mutate({ id: editing.id_logistica, estado: estadoEdit })}>
+              Guardar
+            </GlassButton>
+          </div>
+        </div>
+      </GlassModal>
+    </div>
+  )
 }

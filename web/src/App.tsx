@@ -25,6 +25,7 @@ import { ClientesPage }    from './pages/clientes/ClientesPage'
 import { VentasPage }      from './pages/ventas/VentasPage'
 import { PedidosPage }     from './pages/pedidos/PedidosPage'
 import { LogisticaPage }   from './pages/logistica/LogisticaPage'
+import { EntregasPage }    from './pages/entregas/EntregasPage'
 import { TrackingPage }    from './pages/tracking/TrackingPage'
 import { ReclamosPage }    from './pages/reclamos/ReclamosPage'
 import { ConfiguracionPage } from './pages/configuracion/ConfiguracionPage'
@@ -70,6 +71,7 @@ export default function App() {
         <Route path="proveedores" element={<RoleGuard roles={[1,3]}><ProveedoresPage /></RoleGuard>} />
         <Route path="compras"     element={<RoleGuard roles={[1,3]}><ComprasPage /></RoleGuard>} />
         <Route path="logistica"   element={<RoleGuard roles={[1,3]}><LogisticaPage /></RoleGuard>} />
+        <Route path="entregas"    element={<RoleGuard roles={[1]}><EntregasPage /></RoleGuard>} />
 
         {/* Admin + Vendedor */}
         <Route path="clientes"    element={<RoleGuard roles={[1,2]}><ClientesPage /></RoleGuard>} />
