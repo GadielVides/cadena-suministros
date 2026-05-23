@@ -33,7 +33,7 @@ function CardStat({
 }) {
   return (
     <div className="glass-card-hover flex items-center gap-4">
-      <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${color} flex items-center justify-center flex-shrink-0 shadow-lg`}>
+      <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${color} flex items-center justify-center flex-shrink-0 icon-inset`}>
         <Icon size={22} strokeWidth={1.5} className="text-white" />
       </div>
       <div>

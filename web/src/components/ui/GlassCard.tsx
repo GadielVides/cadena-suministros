@@ -16,7 +16,7 @@ export function GlassCard({
   animate = true,
   delay = 0,
 }: GlassCardProps) {
-  const cls = `${hover ? 'glass-card-hover' : 'glass-card'} ${className}`
+  const cls = `${hover ? 'glass-card-3d' : 'glass-card-3d'} ${className}`
 
   if (animate) {
     return (

@@ -17,7 +17,7 @@ export function GlassButton({
   ...props
 }: GlassButtonProps) {
   const sizes = { sm: 'px-3 py-1.5 text-sm', md: 'px-5 py-2.5 text-sm', lg: 'px-6 py-3 text-base' }
-  const base = variant === 'primary' ? 'btn-primary' : 'glass-btn'
+  const base = variant === 'primary' ? 'btn-primary-gradient' : 'btn-neumorphic-tactile'
 
   return (
     <button

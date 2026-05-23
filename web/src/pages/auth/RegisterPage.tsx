@@ -49,8 +49,7 @@ export function RegisterPage() {
       <div className="relative">
         <Icon size={16} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
         <input id={id} type={type} value={value} onChange={onChange} placeholder={placeholder} required
-          className="w-full glass-btn text-white placeholder:text-white/30 pl-9 pr-4 py-2.5 text-sm
-                     outline-none focus:border-[#6A11CB]/60 focus:bg-white/15 transition-all" />
+          className="w-full input-neumorphic pl-9 pr-4" />
       </div>
     </div>
   )
@@ -62,9 +61,7 @@ export function RegisterPage() {
       <GlassCard className="w-full max-w-md" animate delay={0.1}>
         <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
           transition={{ delay: 0.2, duration: 0.4 }} className="flex flex-col items-center mb-6">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#6A11CB] to-[#2575FC]
-                          flex items-center justify-center text-white font-bold text-xl mb-3
-                          shadow-lg shadow-[#6A11CB]/30">CS</div>
+          <div className="icon-inset w-14 h-14 text-white font-bold text-xl mb-3">CS</div>
           <h1 className="text-2xl font-semibold text-white">Crear cuenta</h1>
           <p className="text-white/50 text-sm mt-1">Cadena de Suministros</p>
         </motion.div>
@@ -86,8 +83,7 @@ export function RegisterPage() {
               <Lock size={16} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
               <input id="input-password" type={showPass ? 'text' : 'password'} value={form.password}
                 onChange={set('password')} placeholder="••••••••" required
-                className="w-full glass-btn text-white placeholder:text-white/30 pl-9 pr-10 py-2.5 text-sm
-                           outline-none focus:border-[#6A11CB]/60 focus:bg-white/15 transition-all" />
+                className="w-full input-neumorphic pl-9 pr-10" />
               <button type="button" onClick={() => setShowPass(!showPass)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white/70">
                 {showPass ? <EyeOff size={15} strokeWidth={1.5} /> : <Eye size={15} strokeWidth={1.5} />}
