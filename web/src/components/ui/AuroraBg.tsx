@@ -22,25 +22,25 @@ export function AuroraBg() {
       <motion.div
         animate={{ x: [0, 50, 0], y: [0, -40, 0] }}
         transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
-        className="absolute top-[-10%] left-[-6%] w-[520px] h-[520px] rounded-full blur-[110px]"
+        className="aurora-blob absolute top-[-10%] left-[-6%] w-[520px] h-[520px] rounded-full blur-[110px]"
         style={{ background: 'rgba(74,0,224,0.55)' }}
       />
       <motion.div
         animate={{ x: [0, -35, 0], y: [0, 45, 0] }}
         transition={{ duration: 11, repeat: Infinity, ease: 'easeInOut', delay: 1.5 }}
-        className="absolute top-[30%] right-[-6%] w-[480px] h-[480px] rounded-full blur-[110px]"
+        className="aurora-blob absolute top-[30%] right-[-6%] w-[480px] h-[480px] rounded-full blur-[110px]"
         style={{ background: 'rgba(142,45,226,0.50)' }}
       />
       <motion.div
         animate={{ x: [0, 25, 0], y: [0, 30, 0] }}
         transition={{ duration: 13, repeat: Infinity, ease: 'easeInOut', delay: 3 }}
-        className="absolute bottom-[-8%] left-[25%] w-[500px] h-[500px] rounded-full blur-[110px]"
+        className="aurora-blob absolute bottom-[-8%] left-[25%] w-[500px] h-[500px] rounded-full blur-[110px]"
         style={{ background: 'rgba(18,194,233,0.40)' }}
       />
       <motion.div
         animate={{ x: [0, -20, 0], y: [0, -25, 0] }}
         transition={{ duration: 15, repeat: Infinity, ease: 'easeInOut', delay: 5 }}
-        className="absolute top-[55%] left-[5%] w-[360px] h-[360px] rounded-full blur-[100px]"
+        className="aurora-blob absolute top-[55%] left-[5%] w-[360px] h-[360px] rounded-full blur-[100px]"
         style={{ background: 'rgba(106,17,203,0.35)' }}
       />
     </div>

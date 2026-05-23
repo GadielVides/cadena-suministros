@@ -3,6 +3,15 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Hide scrollbar globally but keep scroll */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+*::-webkit-scrollbar {
+  display: none;
+}
+
 @layer components {
   .aurora-bg {
     @apply min-h-screen relative overflow-hidden transition-colors duration-500;
@@ -13,11 +22,18 @@
       radial-gradient(ellipse at 60% 85%, rgba(18, 194, 233, 0.22) 0%, transparent 50%);
   }
   .light .aurora-bg {
-    background-color: #efefff;
+    background-color: #EFEFFF;
     background-image:
-      radial-gradient(ellipse at 20% 50%, rgba(74, 0, 224, 0.12) 0%, transparent 60%),
-      radial-gradient(ellipse at 80% 20%, rgba(142, 45, 226, 0.12) 0%, transparent 60%),
-      radial-gradient(ellipse at 60% 80%, rgba(18, 194, 233, 0.12) 0%, transparent 60%);
+      radial-gradient(ellipse at 15% 40%, rgba(106, 17, 203, 0.18) 0%, transparent 55%),
+      radial-gradient(ellipse at 85% 15%, rgba(37, 117, 252, 0.15) 0%, transparent 55%),
+      radial-gradient(ellipse at 55% 85%, rgba(18, 194, 233, 0.12) 0%, transparent 55%);
+  }
+  .light .aurora-bg-mesh {
+    background-color: #EFEFFF;
+    background-image:
+      radial-gradient(ellipse at 15% 40%, rgba(106, 17, 203, 0.18) 0%, transparent 55%),
+      radial-gradient(ellipse at 85% 15%, rgba(37, 117, 252, 0.15) 0%, transparent 55%),
+      radial-gradient(ellipse at 55% 85%, rgba(18, 194, 233, 0.12) 0%, transparent 55%);
   }
 
   .glass-card-3d {
@@ -38,14 +54,13 @@
       inset 1px 1px 0 rgba(255, 255, 255, 0.07);
   }
   .light .glass-card-3d {
-    @apply border border-purple-100/20;
-    background: rgba(255, 255, 255, 0.55);
-    backdrop-filter: blur(30px);
-    -webkit-backdrop-filter: blur(30px);
+    background: rgba(255, 255, 255, 0.25) !important;
+    backdrop-filter: blur(30px) !important;
+    -webkit-backdrop-filter: blur(30px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.60) !important;
     box-shadow:
-      -8px -8px 20px rgba(255, 255, 255, 1),
-      8px 8px 20px rgba(163, 177, 198, 0.55),
-      inset 1px 1px 0 rgba(255, 255, 255, 0.9);
+      0 4px 24px rgba(106, 17, 203, 0.08),
+      inset 0 1px 0 rgba(255, 255, 255, 0.80) !important;
   }
 
   .glass-card-inset-3d {
@@ -56,11 +71,20 @@
       inset -4px -4px 12px rgba(255, 255, 255, 0.025);
   }
   .light .glass-card-inset-3d {
-    @apply border border-transparent;
-    background: rgba(235, 235, 245, 0.7);
-    box-shadow:
-      inset 6px 6px 12px rgba(163, 177, 198, 0.65),
-      inset -6px -6px 12px rgba(255, 255, 255, 1);
+    background: rgba(255, 255, 255, 0.15) !important;
+    backdrop-filter: blur(20px) !important;
+    -webkit-backdrop-filter: blur(20px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.45) !important;
+    box-shadow: inset 0 2px 8px rgba(106,17,203,0.06) !important;
+  }
+
+  .aurora-blob {
+    opacity: 0.12;
+    mix-blend-mode: multiply;
+  }
+  .light .aurora-blob {
+    opacity: 0.20;
+    mix-blend-mode: multiply;
   }
 
   .btn-neumorphic-tactile {
@@ -188,6 +212,71 @@
     @apply text-white font-semibold;
   }
 
+  .sidebar-item-collapsed {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    color: rgba(255,255,255,0.55);
+    opacity: 1;
+    transform: scale(1);
+    background: transparent;
+    box-shadow: none;
+    border: none;
+  }
+  .sidebar-item-collapsed svg {
+    width: 20px;
+    height: 20px;
+    opacity: 0.55;
+  }
+  .sidebar-item-collapsed:not(.active):hover {
+    background: rgba(255,255,255,0.06);
+    transform: scale(1.05);
+    transition: all 0.15s ease;
+  }
+  .sidebar-item-collapsed:not(.active):hover svg {
+    opacity: 0.80;
+  }
+  .sidebar-item-collapsed.active {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #6A11CB, #2575FC);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255,255,255,0.35);
+    box-shadow:
+      0 8px 25px rgba(106,17,203,0.55),
+      0 4px 10px rgba(0,0,0,0.30),
+      0 1px 0 rgba(255,255,255,0.20) inset,
+      0 -1px 0 rgba(0,0,0,0.15) inset;
+    color: #FFFFFF;
+    opacity: 1;
+    transform: scale(1.12);
+    transform-origin: center center;
+    z-index: 10;
+  }
+  .sidebar-item-collapsed.active svg {
+    width: 24px;
+    height: 24px;
+    color: #FFFFFF !important;
+    opacity: 1;
+  }
+
+  .sidebar-collapse-btn {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: rgba(255,255,255,0.70);
+    transition: all 0.2s ease;
+  }
+  .sidebar-collapse-btn:hover {
+    background: rgba(255,255,255,0.15);
+  }
+
   .light .sidebar-item {
     @apply text-[#0F0C29]/70;
   }
@@ -199,5 +288,209 @@
     background: linear-gradient(135deg, rgba(106,17,203,0.15), rgba(37,117,252,0.15));
     border-color: rgba(106,17,203,0.25);
     @apply text-[#6A11CB] font-semibold;
+  }
+  .light .sidebar-collapse-btn {
+    background: rgba(255,255,255,0.50);
+    border: 1px solid rgba(106,17,203,0.20);
+    color: rgba(106,17,203,0.70);
+    box-shadow: 0 2px 8px rgba(106,17,203,0.10);
+  }
+  .light .sidebar-collapse-btn:hover {
+    background: rgba(255,255,255,0.75);
+  }
+  .light .sidebar-item-collapsed {
+    color: rgba(106,17,203,0.50);
+    opacity: 1;
+  }
+  .light .sidebar-item-collapsed svg {
+    opacity: 0.55;
+    color: rgba(106,17,203,0.50);
+  }
+  .light .sidebar-item-collapsed:not(.active):hover {
+    background: rgba(255,255,255,0.06);
+  }
+  .light .sidebar-item-collapsed:not(.active):hover svg {
+    opacity: 0.80;
+  }
+  .light .sidebar-item-collapsed.active {
+    background: linear-gradient(135deg, #6A11CB, #2575FC);
+    box-shadow:
+      0 8px 25px rgba(106,17,203,0.40),
+      0 4px 10px rgba(106,17,203,0.15),
+      inset 0 1px 0 rgba(255,255,255,0.30);
+  }
+  .light .sidebar-item-collapsed.active svg {
+    color: #FFFFFF !important;
+    opacity: 1;
+    width: 24px;
+    height: 24px;
+  }
+
+  /* Light mode text colors */
+  .light .glass-card-3d,
+  .light .glass-card-inset-3d {
+    color: #1A1040;
+  }
+
+  .light h1, .light h2, .light h3, .light h4 {
+    color: #0F0C29;
+  }
+
+  .light p, .light span, .light td, .light th, .light label {
+    color: rgba(15, 12, 41, 0.80);
+  }
+
+  .light .text-white { color: #0F0C29 !important; }
+  .light .text-white\/90 { color: rgba(15,12,41,0.90) !important; }
+  .light .text-white\/80 { color: rgba(15,12,41,0.80) !important; }
+  .light .text-white\/70 { color: rgba(15,12,41,0.70) !important; }
+  .light .text-white\/60 { color: rgba(15,12,41,0.60) !important; }
+  .light .text-white\/50 { color: rgba(15,12,41,0.50) !important; }
+  .light .text-white\/40 { color: rgba(15,12,41,0.40) !important; }
+  .light .text-white\/30 { color: rgba(15,12,41,0.30) !important; }
+
+  /* Icon colors in light mode */
+  .light svg { color: #6A11CB; }
+  .light .text-\[#A29BFE\] { color: #6A11CB !important; }
+  .light .text-\[#2575FC\] { color: #2575FC !important; }
+
+  /* Sidebar text in light mode */
+  .light .sidebar-item { color: rgba(15,12,41,0.65); }
+  .light .sidebar-item.active { color: #6A11CB; }
+  .light .sidebar-item svg {
+    color: rgba(106, 17, 203, 0.65) !important;
+  }
+  .light .sidebar-item.active svg {
+    color: #6A11CB !important;
+  }
+
+  .light .sidebar-brand-avatar,
+  .light .sidebar-user-avatar,
+  .light [class*="rounded-full"][class*="gradient"] {
+    color: #FFFFFF !important;
+  }
+
+  /* Table text */
+  .light table { color: rgba(15,12,41,0.85); }
+  .light thead th { color: rgba(15,12,41,0.55); }
+
+  /* === MODAL LIGHT MODE === */
+  .light .modal-overlay > div,
+  .light [role="dialog"] {
+    background: rgba(255, 255, 255, 0.35) !important;
+    backdrop-filter: blur(40px) !important;
+    -webkit-backdrop-filter: blur(40px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.65) !important;
+    box-shadow:
+      0 8px 32px rgba(106,17,203,0.12),
+      inset 0 1px 0 rgba(255,255,255,0.90) !important;
+  }
+
+  /* === ALL BUTTONS IN LIGHT MODE === */
+
+  /* Cancel / secondary buttons */
+  .light button:not(.btn-primary-gradient) {
+    background: rgba(255,255,255,0.40) !important;
+    backdrop-filter: blur(10px) !important;
+    -webkit-backdrop-filter: blur(10px) !important;
+    color: #1A1040 !important;
+    border: 1px solid rgba(106,17,203,0.15) !important;
+    box-shadow: 0 2px 8px rgba(106,17,203,0.08) !important;
+  }
+  .light button:not(.btn-primary-gradient):hover {
+    background: rgba(255,255,255,0.60) !important;
+    border-color: rgba(106,17,203,0.25) !important;
+  }
+
+  /* Primary gradient buttons keep their gradient but adjust text */
+  .light .btn-primary-gradient {
+    box-shadow:
+      0 4px 15px rgba(106,17,203,0.35),
+      0 1px 0px rgba(255,255,255,0.2) inset !important;
+  }
+
+  /* === INPUTS IN LIGHT MODE === */
+  .light input,
+  .light textarea,
+  .light select {
+    background: rgba(255, 255, 255, 0.40) !important;
+    backdrop-filter: blur(10px) !important;
+    color: #1A1040 !important;
+    border: 1px solid rgba(106,17,203,0.15) !important;
+    box-shadow: inset 0 2px 4px rgba(106,17,203,0.06) !important;
+  }
+  .light input::placeholder,
+  .light textarea::placeholder {
+    color: rgba(26,16,64,0.35) !important;
+  }
+  .light input:focus,
+  .light textarea:focus,
+  .light select:focus {
+    border-color: rgba(106,17,203,0.35) !important;
+    outline: none !important;
+    box-shadow:
+      inset 0 2px 4px rgba(106,17,203,0.06),
+      0 0 0 2px rgba(106,17,203,0.15) !important;
+  }
+
+  /* Button icon color always matches button text */
+  button svg {
+    color: inherit !important;
+  }
+
+  /* Primary gradient -> always white */
+  .btn-primary-gradient,
+  .btn-primary-gradient svg,
+  .btn-primary-gradient * {
+    color: #FFFFFF !important;
+  }
+
+  /* Glass button dark mode -> white */
+  .btn-neumorphic-tactile,
+  .btn-neumorphic-tactile svg {
+    color: rgba(255,255,255,0.90) !important;
+  }
+
+  /* All buttons in light mode -> inherit dark color */
+  .light button svg {
+    color: inherit !important;
+  }
+
+  /* Action icon buttons (edit, delete, password) in tables */
+  .light table button svg {
+    color: currentColor !important;
+  }
+
+  /* === SELECT OPTIONS IN LIGHT MODE === */
+  .light select option {
+    background: #EFEFFF !important;
+    color: #1A1040 !important;
+  }
+
+  /* === CLOSE BUTTON (X) IN MODALS === */
+  .light button[aria-label="close"],
+  .light button[aria-label="cerrar"],
+  .light .modal-close {
+    background: rgba(230,230,250,0.8) !important;
+    color: #6A11CB !important;
+  }
+
+  /* === TABLE HEADERS AND CELLS === */
+  .light th {
+    color: rgba(15,12,41,0.50) !important;
+    border-color: rgba(106,17,203,0.08) !important;
+  }
+  .light td {
+    color: rgba(15,12,41,0.85) !important;
+    border-color: rgba(106,17,203,0.06) !important;
+  }
+  .light tr:hover td {
+    background: rgba(106,17,203,0.04) !important;
+  }
+
+  /* === BADGES IN LIGHT MODE === */
+  .light .badge,
+  .light [class*="badge"] {
+    filter: saturate(0.8) brightness(0.9);
   }
 }

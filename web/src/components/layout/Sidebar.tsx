@@ -53,13 +53,13 @@ export function Sidebar() {
 
   return (
     <motion.aside
-      animate={{ width: sidebarOpen ? 240 : 72 }}
+      animate={{ width: sidebarOpen ? 240 : 76 }}
       transition={{ duration: 0.25, ease: 'easeInOut' }}
-      className="relative flex-shrink-0 h-screen glass-card rounded-none rounded-r-[24px] flex flex-col overflow-hidden z-20"
+      className={`relative flex-shrink-0 h-screen glass-card rounded-none rounded-r-[24px] flex flex-col z-20 ${sidebarOpen ? 'overflow-hidden' : 'overflow-visible items-center py-4 gap-2'}`}
     >
-      <div className="flex items-center justify-between px-4 py-5 border-b border-white/10">
-        <AnimatePresence>
-          {sidebarOpen && (
+      <div className={`${sidebarOpen ? 'border-b border-white/10 flex items-center justify-between px-4 py-5' : 'flex flex-col items-center w-full px-0'}`}>
+        {sidebarOpen ? (
+          <AnimatePresence>
             <motion.div
               initial={{ opacity: 0, x: -10 }}
               animate={{ opacity: 1, x: 0 }}
@@ -68,53 +68,79 @@ export function Sidebar() {
               className="flex items-center gap-2 cursor-pointer"
               onClick={() => navigate('/dashboard')}
             >
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#6A11CB] to-[#2575FC] flex items-center justify-center text-white font-bold text-sm">CS</div>
+              <div className="sidebar-brand-avatar w-8 h-8 rounded-xl bg-gradient-to-br from-[#6A11CB] to-[#2575FC] flex items-center justify-center text-white font-bold text-sm">CS</div>
               <span className="text-white font-semibold text-sm tracking-wide">Cadena</span>
             </motion.div>
-          )}
-        </AnimatePresence>
-
-        {!sidebarOpen && (
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#6A11CB] to-[#2575FC] flex items-center justify-center text-white font-bold text-sm mx-auto cursor-pointer" onClick={() => navigate('/dashboard')}>CS</div>
+          </AnimatePresence>
+        ) : (
+          <div
+            className="sidebar-brand-avatar w-10 h-10 rounded-xl bg-gradient-to-br from-[#6A11CB] to-[#2575FC] flex items-center justify-center text-white font-bold text-sm cursor-pointer mb-2"
+            onClick={() => navigate('/dashboard')}
+          >
+            CS
+          </div>
         )}
 
-        <button onClick={toggleSidebar} className="glass-btn p-1.5 ml-auto" title={sidebarOpen ? 'Colapsar' : 'Expandir'}>
+        <button
+          onClick={toggleSidebar}
+          className={`sidebar-collapse-btn rounded-full w-8 h-8 flex items-center justify-center ${sidebarOpen ? 'ml-auto' : 'mb-4'}`}
+          title={sidebarOpen ? 'Colapsar' : 'Expandir'}
+        >
           {sidebarOpen ? <ChevronLeft size={16} strokeWidth={1.5} /> : <ChevronRight size={16} strokeWidth={1.5} />}
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-1 scrollbar-thin">
+      {!sidebarOpen && <div className="w-10 h-px bg-white/10 mb-2" />}
+
+      <nav className={`flex-1 ${sidebarOpen ? 'overflow-y-auto py-3 px-2 space-y-1 w-full' : 'overflow-visible overflow-x-visible overflow-y-auto w-full flex flex-col items-center gap-3 py-2 px-[14px]'}`}>
         {items.map((item) => {
           const Icon = item.icon
+          if (sidebarOpen) {
+            return (
+              <NavLink
+                key={item.key}
+                to={item.path}
+                className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}
+                title={item.label}
+              >
+                <Icon size={18} strokeWidth={1.5} className="flex-shrink-0" />
+                <motion.span
+                  initial={{ opacity: 0, width: 0 }}
+                  animate={{ opacity: 1, width: 'auto' }}
+                  transition={{ duration: 0.2 }}
+                  className="text-sm whitespace-nowrap overflow-hidden"
+                >
+                  {item.label}
+                </motion.span>
+              </NavLink>
+            )
+          }
+
           return (
             <NavLink
               key={item.key}
               to={item.path}
-              className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}
-              title={!sidebarOpen ? item.label : undefined}
+              className="w-full flex items-center justify-center overflow-visible py-[2px]"
+              title={item.label}
             >
-              <Icon size={18} strokeWidth={1.5} className="flex-shrink-0" />
-              <AnimatePresence>
-                {sidebarOpen && (
-                  <motion.span
-                    initial={{ opacity: 0, width: 0 }}
-                    animate={{ opacity: 1, width: 'auto' }}
-                    exit={{ opacity: 0, width: 0 }}
-                    transition={{ duration: 0.2 }}
-                    className="text-sm whitespace-nowrap overflow-hidden"
-                  >
-                    {item.label}
-                  </motion.span>
-                )}
-              </AnimatePresence>
+              {({ isActive }) => (
+                <motion.div
+                  className={`sidebar-item-collapsed ${isActive ? 'active' : ''}`}
+                  initial={isActive ? { scale: 0.85, opacity: 0 } : false}
+                  animate={isActive ? { scale: 1.12, opacity: 1 } : false}
+                  transition={isActive ? { type: 'spring', stiffness: 350, damping: 20 } : undefined}
+                >
+                  <Icon size={22} strokeWidth={1.5} className="flex-shrink-0" />
+                </motion.div>
+              )}
             </NavLink>
           )
         })}
       </nav>
 
-      <div className="border-t border-white/10 px-3 py-3">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#6A11CB] to-[#2575FC] flex items-center justify-center text-white text-xs font-semibold flex-shrink-0">
+      <div className={`${sidebarOpen ? 'border-t border-white/10 px-3 py-3' : 'mt-auto pb-1'}`}>
+        <div className={`flex items-center ${sidebarOpen ? 'gap-3' : 'justify-center'}`}>
+          <div className={`sidebar-user-avatar rounded-full bg-gradient-to-br from-[#6A11CB] to-[#2575FC] flex items-center justify-center text-white text-xs font-semibold flex-shrink-0 ${sidebarOpen ? 'w-8 h-8' : 'w-10 h-10'}`}>
             {usuario?.nombre?.charAt(0).toUpperCase() ?? 'U'}
           </div>
           <AnimatePresence>

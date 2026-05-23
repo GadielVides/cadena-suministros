@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 
 interface UIStore {
   sidebarOpen: boolean
@@ -8,20 +9,35 @@ interface UIStore {
   toggleTheme: () => void
 }
 
-export const useUIStore = create<UIStore>((set) => ({
-  sidebarOpen: true,
-  theme: 'dark',
-  toggleSidebar: () =>
-    set((state) => ({ sidebarOpen: !state.sidebarOpen })),
-  setSidebarOpen: (open) => set({ sidebarOpen: open }),
-  toggleTheme: () =>
-    set((state) => {
-      const newTheme = state.theme === 'dark' ? 'light' : 'dark'
-      if (newTheme === 'light') {
-        document.documentElement.classList.add('light')
-      } else {
-        document.documentElement.classList.remove('light')
-      }
-      return { theme: newTheme }
+const applyThemeClass = (theme: 'dark' | 'light') => {
+  if (theme === 'light') {
+    document.documentElement.classList.add('light')
+  } else {
+    document.documentElement.classList.remove('light')
+  }
+}
+
+export const useUIStore = create<UIStore>()(
+  persist(
+    (set) => ({
+      sidebarOpen: true,
+      theme: 'dark',
+      toggleSidebar: () =>
+        set((state) => ({ sidebarOpen: !state.sidebarOpen })),
+      setSidebarOpen: (open) => set({ sidebarOpen: open }),
+      toggleTheme: () =>
+        set((state) => {
+          const newTheme = state.theme === 'dark' ? 'light' : 'dark'
+          applyThemeClass(newTheme)
+          return { theme: newTheme }
+        }),
     }),
-}))
+    {
+      name: 'ui-preferences',
+      partialize: (state) => ({ sidebarOpen: state.sidebarOpen, theme: state.theme }),
+      onRehydrateStorage: () => (state) => {
+        if (state) applyThemeClass(state.theme)
+      },
+    },
+  ),
+)

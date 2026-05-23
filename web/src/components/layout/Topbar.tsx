@@ -24,7 +24,11 @@ export function Topbar() {
         <Link
           to="/pos"
           id="btn-pos"
-          className="btn-primary flex items-center gap-1.5 px-4 py-2 text-sm rounded-2xl"
+          className="btn-primary btn-primary-gradient flex items-center gap-1.5 px-4 py-2 text-sm rounded-2xl"
+          style={{
+            background: 'linear-gradient(135deg, #00B894 0%, #00CEC9 100%)',
+            boxShadow: theme === 'dark' ? '0 4px 15px rgba(0, 184, 148, 0.40)' : undefined,
+          }}
         >
           <CreditCard size={15} strokeWidth={1.5} />
           POS

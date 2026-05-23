@@ -26,7 +26,7 @@ import reclamosRoutes from './routes/reclamos.routes';
 import { errorHandler } from './middlewares/error.middleware';
 import swaggerUi from 'swagger-ui-express';
 import { swaggerSpec } from './docs/swagger';
-import { globalLimiter } from './middlewares/rate-limit.middleware';
+import { globalLimiter, strictLimiter } from './middlewares/rate-limit.middleware';
 
 dotenv.config();
 
@@ -46,6 +46,14 @@ app.use(helmet());
 app.use(express.json());
 app.use(globalLimiter);
 
+const strictWriteMethods = new Set(['POST', 'PUT', 'DELETE']);
+const strictWriteLimiter = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (!strictWriteMethods.has(req.method)) {
+    return next();
+  }
+  return strictLimiter(req, res, next);
+};
+
 // Ruta de salud
 app.get('/health', async (req, res) => {
   try {
@@ -64,9 +72,11 @@ app.get('/api/docs.json', (req, res) => {
 
 // Rutas API
 app.use(`${apiPrefix}/auth`, authRoutes);
+app.use(`${apiPrefix}/roles`, strictWriteLimiter);
 app.use(`${apiPrefix}/roles`, rolesRoutes);
 app.use(`${apiPrefix}/sucursales`, sucursalesRoutes);
 app.use(`${apiPrefix}/vehiculos`, vehiculosRoutes);
+app.use(`${apiPrefix}/usuarios`, strictWriteLimiter);
 app.use(`${apiPrefix}/usuarios`, usuariosRoutes);
 app.use(`${apiPrefix}/categorias`, categoriasRoutes);
 app.use(`${apiPrefix}/productos`, productosRoutes);
@@ -74,8 +84,10 @@ app.use(`${apiPrefix}/bodegas`, bodegasRoutes);
 app.use(`${apiPrefix}/inventario`, inventarioRoutes);
 app.use(`${apiPrefix}/kardex`, kardexRoutes);
 app.use(`${apiPrefix}/proveedores`, proveedoresRoutes);
+app.use(`${apiPrefix}/compras`, strictWriteLimiter);
 app.use(`${apiPrefix}/compras`, comprasRoutes);
 app.use(`${apiPrefix}/clientes`, clientesRoutes);
+app.use(`${apiPrefix}/ventas`, strictWriteLimiter);
 app.use(`${apiPrefix}/ventas`, ventasRoutes);
 app.use(`${apiPrefix}/pedidos`, pedidosRoutes);
 app.use(`${apiPrefix}/logistica`, logisticaRoutes);
