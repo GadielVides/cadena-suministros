@@ -6,6 +6,7 @@ interface PedidoRow {
   id_venta: number;
   id_cliente: number;
   direccion_entrega: string;
+  created_at: Date;
   fecha_estimada: Date | null;
   estado: string;
   cliente_nombre?: string;
@@ -37,6 +38,7 @@ export const listarPedidos = async (
         p.id_venta,
         p.id_cliente,
         p.direccion_entrega,
+        p.created_at,
         p.fecha_estimada,
         p.estado,
         c.nombre AS cliente_nombre,
@@ -75,6 +77,7 @@ export const obtenerPedido = async (
         p.id_venta,
         p.id_cliente,
         p.direccion_entrega,
+        p.created_at,
         p.fecha_estimada,
         p.estado,
         c.nombre AS cliente_nombre,

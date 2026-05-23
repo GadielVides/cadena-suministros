@@ -7,6 +7,7 @@ interface UsuarioRow {
   id_rol: number;
   id_sucursal: number | null;
   nombre: string;
+  apellido: string | null;
   email: string;
   activo: boolean;
 }
@@ -25,7 +26,7 @@ export const listarUsuarios = async (
   try {
     const { rows } = await pool.query<UsuarioRow>(
       `
-      SELECT id_usuario, id_rol, id_sucursal, nombre, email, activo
+      SELECT id_usuario, id_rol, id_sucursal, nombre, apellido, email, activo
       FROM usuarios
       WHERE activo = true
       ORDER BY id_usuario
@@ -52,7 +53,7 @@ export const obtenerUsuario = async (
 
     const { rows } = await pool.query<UsuarioRow>(
       `
-      SELECT id_usuario, id_rol, id_sucursal, nombre, email, activo
+      SELECT id_usuario, id_rol, id_sucursal, nombre, apellido, email, activo
       FROM usuarios
       WHERE id_usuario = $1 AND activo = true
       `,
@@ -155,26 +156,50 @@ export const actualizarPassword = async (
 ): Promise<void> => {
   try {
     const idUsuario = parseId(req.params.id);
-    const { password } = req.body as { password?: string };
+    const { current_password, new_password } = req.body as {
+      current_password?: string;
+      new_password?: string;
+    };
 
     if (!idUsuario) {
       res.status(400).json({ ok: false, mensaje: 'Id de usuario invalido' });
       return;
     }
 
-    if (!password) {
-      res.status(400).json({ ok: false, mensaje: 'Password requerido' });
+    if (!current_password || !new_password) {
+      res.status(400).json({ ok: false, mensaje: 'Datos incompletos' });
       return;
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const userResult = await pool.query<{ password: string }>(
+      `
+      SELECT password
+      FROM usuarios
+      WHERE id_usuario = $1 AND activo = true
+      `,
+      [idUsuario]
+    );
+
+    if (userResult.rows.length === 0) {
+      res.status(404).json({ ok: false, mensaje: 'Usuario no encontrado' });
+      return;
+    }
+
+    const passwordValida = await bcrypt.compare(current_password, userResult.rows[0].password);
+
+    if (!passwordValida) {
+      res.status(400).json({ ok: false, mensaje: 'Contraseña actual incorrecta' });
+      return;
+    }
+
+    const hashedPassword = await bcrypt.hash(new_password, 10);
 
     const { rows } = await pool.query<UsuarioRow>(
       `
       UPDATE usuarios
       SET password = $1
       WHERE id_usuario = $2 AND activo = true
-      RETURNING id_usuario, id_rol, id_sucursal, nombre, email, activo
+      RETURNING id_usuario, id_rol, id_sucursal, nombre, apellido, email, activo
       `,
       [hashedPassword, idUsuario]
     );
