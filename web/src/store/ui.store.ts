@@ -4,9 +4,11 @@ import { persist } from 'zustand/middleware'
 interface UIStore {
   sidebarOpen: boolean
   theme: 'dark' | 'light'
+  sessionExpired: boolean
   toggleSidebar: () => void
   setSidebarOpen: (open: boolean) => void
   toggleTheme: () => void
+  setSessionExpired: (value: boolean) => void
 }
 
 const applyThemeClass = (theme: 'dark' | 'light') => {
@@ -22,9 +24,11 @@ export const useUIStore = create<UIStore>()(
     (set) => ({
       sidebarOpen: true,
       theme: 'dark',
+      sessionExpired: false,
       toggleSidebar: () =>
         set((state) => ({ sidebarOpen: !state.sidebarOpen })),
       setSidebarOpen: (open) => set({ sidebarOpen: open }),
+      setSessionExpired: (value) => set({ sessionExpired: value }),
       toggleTheme: () =>
         set((state) => {
           const newTheme = state.theme === 'dark' ? 'light' : 'dark'

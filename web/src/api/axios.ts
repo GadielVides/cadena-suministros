@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { useAuthStore, waitForAuthHydration } from '../store/auth.store'
+import { useUIStore } from '../store/ui.store'
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1',
@@ -41,8 +42,8 @@ api.interceptors.response.use(
         original.headers.Authorization = `Bearer ${data.data.token}`
         return api(original)
       } catch {
+        useUIStore.getState().setSessionExpired(true)
         useAuthStore.getState().clearAuth()
-        window.location.href = '/login'
       }
     }
     return Promise.reject(error)
