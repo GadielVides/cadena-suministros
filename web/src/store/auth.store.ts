@@ -18,6 +18,8 @@ interface AuthStore {
   token: string | null
   refreshToken: string | null
   usuario: AuthUser | null
+  hasHydrated: boolean
+  setHasHydrated: (value: boolean) => void
   setAuth: (data: AuthData) => void
   clearAuth: () => void
 }
@@ -28,6 +30,8 @@ export const useAuthStore = create<AuthStore>()(
       token: null,
       refreshToken: null,
       usuario: null,
+      hasHydrated: false,
+      setHasHydrated: (value) => set({ hasHydrated: value }),
       setAuth: (data) =>
         set({
           token: data.token,
@@ -37,6 +41,24 @@ export const useAuthStore = create<AuthStore>()(
       clearAuth: () =>
         set({ token: null, refreshToken: null, usuario: null }),
     }),
-    { name: 'auth-storage' },
+    {
+      name: 'auth-storage',
+      onRehydrateStorage: () => (state) => {
+        state?.setHasHydrated(true)
+      },
+    },
   ),
 )
+
+export const waitForAuthHydration = async (): Promise<void> => {
+  if (useAuthStore.getState().hasHydrated) return
+
+  await new Promise<void>((resolve) => {
+    const unsub = useAuthStore.subscribe((s) => {
+      if (s.hasHydrated) {
+        unsub()
+        resolve()
+      }
+    })
+  })
+}

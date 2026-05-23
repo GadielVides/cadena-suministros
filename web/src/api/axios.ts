@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { useAuthStore } from '../store/auth.store'
+import { useAuthStore, waitForAuthHydration } from '../store/auth.store'
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1',
@@ -8,7 +8,8 @@ const api = axios.create({
 
 // ── Request interceptor: attach JWT ───────────────────────────────────────
 api.interceptors.request.use(
-  (config) => {
+  async (config) => {
+    await waitForAuthHydration()
     const token = useAuthStore.getState().token
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
@@ -27,8 +28,9 @@ api.interceptors.response.use(
       original._retry = true
       try {
         const refreshToken = useAuthStore.getState().refreshToken
+        const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1'
         const { data } = await axios.post(
-          `${import.meta.env.VITE_API_URL}/auth/refresh`,
+          `${baseURL}/auth/refresh`,
           { refresh_token: refreshToken },
         )
         useAuthStore.getState().setAuth({
