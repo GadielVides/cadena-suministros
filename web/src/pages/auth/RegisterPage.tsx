@@ -7,6 +7,29 @@ import { GlassCard } from '../../components/ui/GlassCard'
 import { GlassButton } from '../../components/ui/GlassButton'
 import api from '../../api/axios'
 
+type FieldProps = {
+  id: string
+  label: string
+  icon: React.ElementType
+  type?: string
+  placeholder: string
+  value: string
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void
+}
+
+function Field({ id, label, icon: Icon, type = 'text', placeholder, value, onChange }: FieldProps) {
+  return (
+    <div className="space-y-1.5">
+      <label className="text-white/70 text-sm font-medium">{label}</label>
+      <div className="relative">
+        <Icon size={16} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
+        <input id={id} type={type} value={value} onChange={onChange} placeholder={placeholder} required
+          className="w-full input-neumorphic pl-9 pr-4" />
+      </div>
+    </div>
+  )
+}
+
 export function RegisterPage() {
   const navigate = useNavigate()
   const [form, setForm]         = useState({ nombre: '', apellido: '', email: '', password: '', confirm: '' })
@@ -39,20 +62,6 @@ export function RegisterPage() {
       setLoading(false)
     }
   }
-
-  const Field = ({ id, label, icon: Icon, type = 'text', placeholder, value, onChange }: {
-    id: string; label: string; icon: React.ElementType
-    type?: string; placeholder: string; value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void
-  }) => (
-    <div className="space-y-1.5">
-      <label className="text-white/70 text-sm font-medium">{label}</label>
-      <div className="relative">
-        <Icon size={16} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
-        <input id={id} type={type} value={value} onChange={onChange} placeholder={placeholder} required
-          className="w-full input-neumorphic pl-9 pr-4" />
-      </div>
-    </div>
-  )
 
   return (
     <div className="aurora-bg min-h-screen flex items-center justify-center p-4">
