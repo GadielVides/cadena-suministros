@@ -29,7 +29,7 @@ export function MapaGPSPage() {
     refetchInterval: 10000,
   })
 
-  const center: [number, number] = data.length ? [data[0].latitud, data[0].longitud] : [13.6929, -89.2182]
+  const center: [number, number] = [13.979669, -89.563931]
 
   return (
     <div>
@@ -40,7 +40,16 @@ export function MapaGPSPage() {
 
       <div className="glass-card !p-2 overflow-hidden">
         <div className="h-[68vh] w-full rounded-2xl overflow-hidden border border-white/10">
-          <MapContainer center={center} zoom={12} style={{ height: '100%', width: '100%' }}>
+          <MapContainer
+            center={center}
+            zoom={15}
+            scrollWheelZoom
+            doubleClickZoom
+            dragging
+            touchZoom
+            zoomControl
+            style={{ height: '100%', width: '100%' }}
+          >
             <TileLayer
               attribution='&copy; OpenStreetMap contributors'
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

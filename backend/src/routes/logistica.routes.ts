@@ -144,15 +144,15 @@ const router = Router();
  *         $ref: '#/components/responses/ServerError'
  */
 
-router.get('/', verificarToken, verificarRol(1), listarLogistica);
-router.get('/:id', verificarToken, verificarRol(1, 4), obtenerLogistica);
-router.post('/', verificarToken, verificarRol(1), crearLogistica);
-router.put('/:id/estado', verificarToken, verificarRol(1, 4), actualizarEstadoLogistica);
 router.get(
   '/repartidor/:id_usuario',
   verificarToken,
   verificarRol(4),
   listarLogisticaPorRepartidor
 );
+router.get('/', verificarToken, verificarRol(1), listarLogistica);
+router.get('/:id', verificarToken, verificarRol(1, 4), obtenerLogistica);
+router.post('/', verificarToken, verificarRol(1), crearLogistica);
+router.put('/:id/estado', verificarToken, verificarRol(1, 4), actualizarEstadoLogistica);
 
 export default router;

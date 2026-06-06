@@ -12,6 +12,7 @@ interface UsuarioRow {
   email: string;
   password: string;
   activo: boolean;
+  sucursal_nombre?: string | null;
 }
 
 interface TokenPayload extends JwtPayload {
@@ -96,9 +97,11 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
     const { rows } = await pool.query<UsuarioRow>(
       `
-      SELECT id_usuario, id_rol, id_sucursal, nombre, email, password, activo
-      FROM usuarios
-      WHERE email = $1
+      SELECT u.id_usuario, u.id_rol, u.id_sucursal, u.nombre, u.apellido, u.email, u.password, u.activo,
+             s.nombre AS sucursal_nombre
+      FROM usuarios u
+      LEFT JOIN sucursales s ON s.id_sucursal = u.id_sucursal
+      WHERE u.email = $1
       LIMIT 1
       `,
       [email]
@@ -142,7 +145,9 @@ export const login = async (req: Request, res: Response): Promise<void> => {
           id_rol: usuario.id_rol,
           id_sucursal: usuario.id_sucursal,
           nombre: usuario.nombre,
+          apellido: usuario.apellido ?? null,
           email: usuario.email,
+          sucursal_nombre: usuario.sucursal_nombre ?? null,
         },
       },
     });
@@ -254,9 +259,11 @@ export const refreshToken = async (
 
     const { rows } = await pool.query<UsuarioRow>(
       `
-      SELECT id_usuario, id_rol, id_sucursal, nombre, email, password, activo
-      FROM usuarios
-      WHERE id_usuario = $1
+      SELECT u.id_usuario, u.id_rol, u.id_sucursal, u.nombre, u.apellido, u.email, u.password, u.activo,
+             s.nombre AS sucursal_nombre
+      FROM usuarios u
+      LEFT JOIN sucursales s ON s.id_sucursal = u.id_sucursal
+      WHERE u.id_usuario = $1
       LIMIT 1
       `,
       [decoded.id_usuario]
@@ -303,7 +310,39 @@ export const me = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    res.json({ ok: true, data: { usuario: req.usuario } });
+    const { rows } = await pool.query<UsuarioRow>(
+      `
+      SELECT u.id_usuario, u.id_rol, u.id_sucursal, u.nombre, u.apellido, u.email, u.password, u.activo,
+             s.nombre AS sucursal_nombre
+      FROM usuarios u
+      LEFT JOIN sucursales s ON s.id_sucursal = u.id_sucursal
+      WHERE u.id_usuario = $1
+      LIMIT 1
+      `,
+      [req.usuario.id_usuario]
+    );
+
+    if (rows.length === 0) {
+      res.status(404).json({ ok: false, mensaje: 'Usuario no encontrado' });
+      return;
+    }
+
+    const usuario = rows[0];
+
+    res.json({
+      ok: true,
+      data: {
+        usuario: {
+          id_usuario: usuario.id_usuario,
+          id_rol: usuario.id_rol,
+          id_sucursal: usuario.id_sucursal,
+          nombre: usuario.nombre,
+          apellido: usuario.apellido ?? null,
+          email: usuario.email,
+          sucursal_nombre: usuario.sucursal_nombre ?? null,
+        },
+      },
+    });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error interno del servidor' });
   }

@@ -7,6 +7,7 @@ interface LogisticaRow {
   id_repartidor: number;
   id_admin: number;
   id_vehiculo: number;
+  id_entrega?: number | null;
   estado: string;
   fecha_creacion: Date;
   repartidor_nombre?: string;
@@ -36,6 +37,7 @@ export const listarLogistica = async (
       `
       SELECT l.id_logistica, l.id_pedido, l.id_repartidor, l.id_admin, l.id_vehiculo,
              l.estado, l.fecha_creacion,
+             e.id_entrega AS id_entrega,
              u.nombre AS repartidor_nombre, u.apellido AS repartidor_apellido,
              v.placa AS vehiculo_placa,
              p.direccion_entrega AS pedido_direccion,
@@ -44,12 +46,14 @@ export const listarLogistica = async (
       INNER JOIN usuarios u ON u.id_usuario = l.id_repartidor
       INNER JOIN vehiculos v ON v.id_vehiculo = l.id_vehiculo
       INNER JOIN pedidos p ON p.id_pedido = l.id_pedido
+      LEFT JOIN entregas e ON e.id_logistica = l.id_logistica
       ORDER BY l.id_logistica DESC
       `
     );
 
     res.json({ ok: true, data: rows });
-  } catch {
+  } catch (error) {
+    console.error('Error al listar logistica', error);
     res.status(500).json({ ok: false, mensaje: 'Error al listar logistica' });
   }
 };
@@ -70,6 +74,7 @@ export const obtenerLogistica = async (
       `
       SELECT l.id_logistica, l.id_pedido, l.id_repartidor, l.id_admin, l.id_vehiculo,
              l.estado, l.fecha_creacion,
+             e.id_entrega AS id_entrega,
              u.nombre AS repartidor_nombre, u.apellido AS repartidor_apellido,
              v.placa AS vehiculo_placa,
              p.direccion_entrega AS pedido_direccion,
@@ -78,6 +83,7 @@ export const obtenerLogistica = async (
       INNER JOIN usuarios u ON u.id_usuario = l.id_repartidor
       INNER JOIN vehiculos v ON v.id_vehiculo = l.id_vehiculo
       INNER JOIN pedidos p ON p.id_pedido = l.id_pedido
+      LEFT JOIN entregas e ON e.id_logistica = l.id_logistica
       WHERE l.id_logistica = $1
       `,
       [idLogistica]
@@ -89,7 +95,8 @@ export const obtenerLogistica = async (
     }
 
     res.json({ ok: true, data: rows[0] });
-  } catch {
+  } catch (error) {
+    console.error('Error al obtener logistica', error);
     res.status(500).json({ ok: false, mensaje: 'Error al obtener logistica' });
   }
 };
@@ -146,18 +153,35 @@ export const crearLogistica = async (
       ['en_camino', id_pedido]
     );
 
-    await client.query(
+    const entregaResult = await client.query<{ id_entrega: number }>(
       `
       INSERT INTO entregas (id_logistica, fecha_inicio_ruta, fecha_entrega, direccion_destino_real, nombre_receptor, observaciones)
       VALUES ($1, NULL, NULL, NULL, NULL, NULL)
+      RETURNING id_entrega
       `,
       [logistica.id_logistica]
     );
 
+    await client.query(
+      `
+      UPDATE logistica
+      SET estado = $1
+      WHERE id_logistica = $2
+      `,
+      ['asignado', logistica.id_logistica]
+    );
+
     await client.query('COMMIT');
 
-    res.status(201).json({ ok: true, data: logistica });
-  } catch {
+    res.status(201).json({
+      ok: true,
+      data: {
+        ...logistica,
+        id_entrega: entregaResult.rows[0]?.id_entrega ?? null,
+      },
+    });
+  } catch (error) {
+    console.error('Error al crear logistica', error);
     await client.query('ROLLBACK');
     res.status(500).json({ ok: false, mensaje: 'Error al crear logistica' });
   } finally {
@@ -199,7 +223,8 @@ export const actualizarEstadoLogistica = async (
     }
 
     res.json({ ok: true, data: rows[0] });
-  } catch {
+  } catch (error) {
+    console.error('Error al actualizar logistica', error);
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar logistica' });
   }
 };
@@ -220,6 +245,7 @@ export const listarLogisticaPorRepartidor = async (
       `
       SELECT l.id_logistica, l.id_pedido, l.id_repartidor, l.id_admin, l.id_vehiculo,
              l.estado, l.fecha_creacion,
+             e.id_entrega AS id_entrega,
              u.nombre AS repartidor_nombre, u.apellido AS repartidor_apellido,
              v.placa AS vehiculo_placa,
              p.direccion_entrega AS pedido_direccion,
@@ -228,14 +254,16 @@ export const listarLogisticaPorRepartidor = async (
       INNER JOIN usuarios u ON u.id_usuario = l.id_repartidor
       INNER JOIN vehiculos v ON v.id_vehiculo = l.id_vehiculo
       INNER JOIN pedidos p ON p.id_pedido = l.id_pedido
-      WHERE l.id_repartidor = $1 AND l.estado IN ('asignado', 'en_ruta')
+      LEFT JOIN entregas e ON e.id_logistica = l.id_logistica
+      WHERE l.id_repartidor = $1 AND l.estado IN ('asignado', 'en_camino')
       ORDER BY l.id_logistica DESC
       `,
       [idRepartidor]
     );
 
     res.json({ ok: true, data: rows });
-  } catch {
+  } catch (error) {
+    console.error('Error al listar logistica por repartidor', error);
     res.status(500).json({ ok: false, mensaje: 'Error al listar logistica' });
   }
 };
