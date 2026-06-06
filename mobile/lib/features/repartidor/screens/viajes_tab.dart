@@ -150,6 +150,7 @@ class _ViajesTabState extends State<ViajesTab>
       final deliveries = await ViajesService.instance.getEntregasPendientes(
         widget.currentUserId,
       );
+      debugPrint('ViajesTab: ${deliveries.length} entregas activas cargadas');
 
       if (!mounted) return;
 
@@ -176,6 +177,9 @@ class _ViajesTabState extends State<ViajesTab>
       if (!mounted) return;
 
       final viajesError = ViajesServiceException.from(error);
+      debugPrint(
+        'ViajesTab error: status=${viajesError.statusCode} message=${viajesError.message}',
+      );
       setState(() {
         _errorMessage = viajesError.message;
         _errorCode = viajesError.statusCode;
@@ -766,7 +770,7 @@ class _ErrorBanner extends StatelessWidget {
 
   String _errorText(String message, bool isServerError) {
     if (isServerError) {
-      return 'El backend respondió 500. La vista conserva el estado previo si ya había entregas cargadas.';
+      return 'Error en el servidor. El backend respondió 500 y no se pudo cargar la información.';
     }
     return message;
   }
@@ -809,7 +813,7 @@ class _ViajesEmptyState extends StatelessWidget {
               Text(
                 hasError
                     ? (isServerError
-                        ? 'No se pudo cargar viajes'
+                        ? 'Error en el servidor'
                         : 'No se pudo actualizar')
                     : 'No tienes entregas activas',
                 textAlign: TextAlign.center,

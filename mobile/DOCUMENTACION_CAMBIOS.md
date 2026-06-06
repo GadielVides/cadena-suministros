@@ -12,6 +12,16 @@ El modulo `mobile` fue reorganizado para:
 - mostrar una interfaz de reparto alineada con `DesignSystem_v3.md`
 - replicar el lenguaje visual y la jerarquia de `lib/features/delivery`
 
+## Cambios recientes
+
+- Se elimino el header global del repartidor que aparecia en todas las vistas.
+- La vista de usuario se simplifico para mostrar solo el nombre grande con estado `Online`.
+- La informacion del usuario paso a mostrarse como un listado, mas cercano a `usuario_tab.dart`.
+- Se agrego selector de tema local con persistencia en `SharedPreferences`.
+- `login` y `auth/me` ahora exponen `apellido` y `sucursal_nombre` desde el backend.
+- Se alineo el uso de estados de logistica para que el cliente trabaje con `en_camino` y no con `en_ruta`.
+- La vista de tracking en mobile quedo como mapa a pantalla completa, con centro fijo y zoom libre.
+
 ## Estructura actual
 
 ### Entrada de la app
@@ -72,7 +82,7 @@ El modulo `mobile` fue reorganizado para:
 
 - [`mobile/lib/models/session_user.dart`](lib/models/session_user.dart)
   - representa al usuario autenticado
-  - incluye `idUsuario`, `idRol`, `idSucursal`, `nombre`, `apellido`, `email`
+  - incluye `idUsuario`, `idRol`, `idSucursal`, `nombre`, `apellido`, `email`, `sucursalNombre`
 
 - [`mobile/lib/models/logistica_model.dart`](lib/models/logistica_model.dart)
   - representa la entidad de logistica activa
@@ -93,6 +103,7 @@ El modulo `mobile` fue reorganizado para:
   - inicia rutas usando `/entregas/:id/iniciar` y `/logistica/:id/estado`
   - sincroniza la entrega activa en cache local
   - dispara `TrackingService.syncTracking()` despues de iniciar una ruta
+  - usa `en_camino` como estado real de ruta en cliente y backend
 
 - [`mobile/lib/services/tracking_gps_service.dart`](lib/services/tracking_gps_service.dart)
   - hace `PUT /tracking-gps`
@@ -139,6 +150,7 @@ El modulo `mobile` fue reorganizado para:
   - incluye FAB central con notch
   - muestra tarjetas de resumen, listas de entregas y panel de perfil
   - abre modal con detalle de cada logistica
+  - el tab de usuario se presenta como listado de informacion y un CTA grande de cerrar sesion
 
 - [`mobile/lib/features/repartidor/screens/viajes_tab.dart`](lib/features/repartidor/screens/viajes_tab.dart)
   - replica la vista de viajes del proyecto de referencia
@@ -146,11 +158,13 @@ El modulo `mobile` fue reorganizado para:
   - hace polling automatico para reflejar nuevas asignaciones del admin
   - permite iniciar una ruta desde cada entrega
   - mantiene animacion de transicion entre layouts
+  - respeta `asignado` y `en_camino` como estados consumidos desde la API
 
 - [`mobile/lib/features/repartidor/screens/tracking_screen.dart`](lib/features/repartidor/screens/tracking_screen.dart)
-  - panel visual para iniciar y detener tracking
-  - muestra estado actual, contador de eventos y bitacora reciente
-  - escucha el stream de logs de tracking
+  - muestra el mapa de tracking a pantalla completa
+  - usa `flutter_map`
+  - centra el mapa en `13.979669, -89.563931`
+  - habilita zoom libre y arrastre
 
 ### Sistema visual
 
@@ -196,6 +210,19 @@ La UI de `mobile` fue alineada con `DesignSystem_v3.md` en estos puntos:
   - habilita `FOREGROUND_SERVICE_LOCATION`
   - declara el servicio background con `android:foregroundServiceType="location"`
   - deja `usesCleartextTraffic="true"` para desarrollo local
+
+## Ajustes de autenticacion y perfil
+
+- [`backend/src/controllers/auth.controller.ts`](../backend/src/controllers/auth.controller.ts)
+  - `login` ahora devuelve `apellido` y `sucursal_nombre`
+  - `me` devuelve la misma estructura enriquecida
+- [`mobile/lib/controllers/theme_controller.dart`](lib/controllers/theme_controller.dart)
+  - guarda el modo de tema seleccionado por el usuario en local
+  - soporta `light`, `dark` y `system`
+- [`mobile/lib/app.dart`](lib/app.dart)
+  - usa `theme`, `darkTheme` y `themeMode`
+- [`mobile/lib/main.dart`](lib/main.dart)
+  - inicializa el controlador de tema antes de lanzar la app
 
 ## Dependencias relevantes
 
@@ -243,6 +270,7 @@ Definidas en [`mobile/pubspec.yaml`](pubspec.yaml):
 - La capa de UI se concentro en widgets reutilizables para mantener consistencia.
 - El tracking esta pensado para evitar escrituras innecesarias y reducir ruido de GPS.
 - El refresh token ya esta integrado en el cliente HTTP.
+- La UI de perfil se adapto a la estructura del backend actual sin asumir campos que no existan.
 
 ## Estado de trabajo
 

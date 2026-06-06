@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:battery_plus/battery_plus.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -236,17 +237,21 @@ class TrackingService {
   Future<bool> hasActiveDeliveries(int userId) async {
     try {
       final deliveries = await _logisticaService.getActiveByRepartidor(userId);
+      debugPrint('TrackingService: ${deliveries.length} entregas activas para usuario $userId');
       return deliveries.isNotEmpty;
     } on DioException catch (error) {
       final statusCode = error.response?.statusCode;
       if (statusCode == 404 || statusCode == 204 || statusCode == 500) {
-        _emit('No se pudo validar entregas activas, se asume sin entregas', false);
+        _emit('Error en el servidor al validar entregas activas', false);
+        debugPrint('TrackingService: server status $statusCode al validar entregas activas para usuario $userId');
         return false;
       }
       _emit('Error consultando entregas activas: ${error.message}', false);
+      debugPrint('TrackingService: error consultando entregas activas para usuario $userId -> ${error.message}');
       return false;
     } catch (error) {
       _emit('Error consultando entregas activas: $error', false);
+      debugPrint('TrackingService: error consultando entregas activas para usuario $userId -> $error');
       return false;
     }
   }

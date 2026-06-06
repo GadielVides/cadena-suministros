@@ -1,6 +1,8 @@
+import 'dart:ui';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../controllers/auth_controller.dart';
@@ -140,6 +142,153 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     });
   }
 
+  Future<void> _onWillPop() async {
+    if (_activeDeliveries.isNotEmpty) {
+      if (!mounted) return;
+
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('No puedes salir ahora'),
+          content: const Text(
+            'Tienes entregas en ruta. Completa o actualiza tus entregas antes de salir de la aplicación.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext, rootNavigator: true).pop(),
+              child: const Text('Entendido'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+
+    final shouldExit = await _showExitDialog();
+    if (shouldExit != true) {
+      return;
+    }
+
+    try {
+      await _trackingService.stopTracking();
+    } catch (error) {
+      debugPrint('Error stopping tracking on exit: $error');
+    }
+
+    if (!mounted) return;
+    await SystemNavigator.pop();
+  }
+
+  Future<bool?> _showExitDialog() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final baseColor = isDark ? NeumorphicHelper.baseDark : NeumorphicHelper.baseLight;
+
+    return showGeneralDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Salir',
+      barrierColor: Colors.black.withValues(alpha: isDark ? 0.35 : 0.18),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        return SafeArea(
+          child: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  width: double.infinity,
+                  height: double.infinity,
+                  color: Colors.transparent,
+                  alignment: Alignment.center,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 360),
+                      child: Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: NeumorphicHelper.elevatedDecoration(
+                          color: baseColor,
+                          radius: 20,
+                          intensity: 0.9,
+                          isDark: isDark,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: NeumorphicHelper.flatDecoration(
+                                    color: const Color(0xFFE53935).withValues(alpha: 0.15),
+                                    radius: 12,
+                                    isDark: isDark,
+                                  ),
+                                  child: const Icon(
+                                    Icons.exit_to_app_rounded,
+                                    color: Color(0xFFE53935),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    'Salir de la aplicación',
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w800,
+                                      color: isDark ? Colors.white : Colors.black87,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              'Se detendrá el tracking antes de salir.',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: isDark ? Colors.grey[300] : Colors.grey[700],
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: AuroraButton(
+                                    label: 'Cancelar',
+                                    onPressed: () => Navigator.of(dialogContext, rootNavigator: true).pop(false),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: AuroraButton(
+                                    primary: true,
+                                    label: 'Salir',
+                                    icon: Icons.logout_rounded,
+                                    onPressed: () => Navigator.of(dialogContext, rootNavigator: true).pop(true),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   String _fullName(String? firstName, String? lastName) {
     final parts = <String>[
       if (firstName != null && firstName.trim().isNotEmpty) firstName.trim(),
@@ -191,63 +340,70 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     return AuroraBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: SafeArea(
-          child: PageView.builder(
-            controller: _pageController,
-            onPageChanged: _onPageChanged,
-            itemCount: 4,
-            itemBuilder: (context, index) {
-              final currentUserId = user?.idUsuario ?? 0;
-              final pages = [
-                _DashboardTab(
-                  userName: displayName,
-                  branchLabel: branchLabel,
-                  deliveriesFuture: _deliveriesFuture,
-                  loadingDeliveries: _loadingDeliveries,
-                  onRefresh: _refreshDeliveries,
-                  buildStamp: _timeStamp(),
-                ),
-                ViajesTab(
-                  currentUserId: currentUserId,
-                  onOpenTracking: () => _onItemTapped(2),
-                ),
-                const TrackingScreen(),
-                _ProfileTab(
-                  userName: displayName,
-                  lastName: user?.apellido ?? '',
-                  email: user?.email ?? '',
-                  branchLabel: branchLabel,
-                  themeMode: themeController.themeMode,
-                  onThemeModeChanged: (mode) => themeController.setThemeMode(mode),
-                  onLogout: () => context.read<AuthController>().logout(),
-                ),
-              ];
+        body: PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, result) async {
+            if (didPop) return;
+            await _onWillPop();
+          },
+          child: SafeArea(
+            child: PageView.builder(
+              controller: _pageController,
+              onPageChanged: _onPageChanged,
+              itemCount: 4,
+              itemBuilder: (context, index) {
+                final currentUserId = user?.idUsuario ?? 0;
+                final pages = [
+                  _DashboardTab(
+                    userName: displayName,
+                    branchLabel: branchLabel,
+                    deliveriesFuture: _deliveriesFuture,
+                    loadingDeliveries: _loadingDeliveries,
+                    onRefresh: _refreshDeliveries,
+                    buildStamp: _timeStamp(),
+                  ),
+                  ViajesTab(
+                    currentUserId: currentUserId,
+                    onOpenTracking: () => _onItemTapped(2),
+                  ),
+                  const TrackingScreen(),
+                  _ProfileTab(
+                    userName: displayName,
+                    lastName: user?.apellido ?? '',
+                    email: user?.email ?? '',
+                    branchLabel: branchLabel,
+                    themeMode: themeController.themeMode,
+                    onThemeModeChanged: (mode) => themeController.setThemeMode(mode),
+                    onLogout: () => context.read<AuthController>().logout(),
+                  ),
+                ];
 
-              return AnimatedBuilder(
-                animation: _pageController,
-                builder: (context, child) {
-                  double pageOffset = 0;
-                  if (_pageController.hasClients && _pageController.page != null) {
-                    pageOffset = (_pageController.page! - index).abs();
-                  }
+                return AnimatedBuilder(
+                  animation: _pageController,
+                  builder: (context, child) {
+                    double pageOffset = 0;
+                    if (_pageController.hasClients && _pageController.page != null) {
+                      pageOffset = (_pageController.page! - index).abs();
+                    }
 
-                  final delta = pageOffset.clamp(0.0, 1.0);
-                  final scaleX = 1.0 - (delta * 0.07);
-                  final scaleY = 1.0 - (delta * 0.03);
-                  final opacity = (1.0 - delta * 0.16).clamp(0.0, 1.0);
+                    final delta = pageOffset.clamp(0.0, 1.0);
+                    final scaleX = 1.0 - (delta * 0.07);
+                    final scaleY = 1.0 - (delta * 0.03);
+                    final opacity = (1.0 - delta * 0.16).clamp(0.0, 1.0);
 
-                  return Opacity(
-                    opacity: opacity,
-                    child: Transform.scale(
-                      scaleX: scaleX,
-                      scaleY: scaleY,
-                      child: child,
-                    ),
-                  );
-                },
-                child: pages[index],
-              );
-            },
+                    return Opacity(
+                      opacity: opacity,
+                      child: Transform.scale(
+                        scaleX: scaleX,
+                        scaleY: scaleY,
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: pages[index],
+                );
+              },
+            ),
           ),
         ),
         bottomNavigationBar: _buildBottomNavigationBar(isLight, hasDeliveries),
