@@ -11,9 +11,16 @@ import api from '../../api/axios'
 interface Compra {
   id_compra: number
   id_proveedor: number
+  id_bodega: number | null
   fecha: string
   total: number
   estado: 'pendiente' | 'recibida' | 'cancelada'
+  tipo_compra: 'local' | 'importacion_aerea' | 'importacion_maritima'
+  codigo_generacion: string | null
+  numero_control: string | null
+  sello_recepcion: string | null
+  numero_importacion: string | null
+  numero_factura: string | null
   proveedor_nombre: string
 }
 
@@ -23,6 +30,7 @@ interface CompraDetalleItem {
   cantidad: number
   precio_unitario: number
   subtotal: number
+  producto_nombre: string
 }
 
 interface CompraDetalle extends Compra {
@@ -42,11 +50,25 @@ interface ItemForm {
 interface CompraForm {
   id_proveedor: string
   id_bodega: string
+  tipo_compra: 'local' | 'importacion_aerea' | 'importacion_maritima'
+  codigo_generacion: string
+  numero_control: string
+  sello_recepcion: string
+  numero_factura: string
   detalle: ItemForm[]
 }
 
 const EMPTY_ITEM: ItemForm = { id_producto: '', cantidad: '1', precio_unitario: '0' }
-const EMPTY_FORM: CompraForm = { id_proveedor: '', id_bodega: '', detalle: [{ ...EMPTY_ITEM }] }
+const EMPTY_FORM: CompraForm = {
+  id_proveedor: '',
+  id_bodega: '',
+  tipo_compra: 'local',
+  codigo_generacion: '',
+  numero_control: '',
+  sello_recepcion: '',
+  numero_factura: '',
+  detalle: [{ ...EMPTY_ITEM }],
+}
 
 export function ComprasPage() {
   const qc = useQueryClient()
@@ -90,6 +112,11 @@ export function ComprasPage() {
     mutationFn: (f: CompraForm) => api.post('/compras', {
       id_proveedor: Number(f.id_proveedor),
       id_bodega: Number(f.id_bodega),
+      tipo_compra: f.tipo_compra,
+      codigo_generacion: f.codigo_generacion || null,
+      numero_control: f.numero_control || null,
+      sello_recepcion: f.sello_recepcion || null,
+      numero_factura: f.numero_factura || null,
       detalle: f.detalle.map((i) => ({
         id_producto: Number(i.id_producto),
         cantidad: Number(i.cantidad),
@@ -115,12 +142,22 @@ export function ComprasPage() {
     },
   })
 
+  const handleReceive = (compra: Compra) => {
+    if (compra.id_bodega) {
+      recibir.mutate({ id_compra: compra.id_compra, id_bodega: compra.id_bodega })
+      return
+    }
+
+    setReceiveTarget(compra)
+    setReceiveBodegaId('')
+  }
+
   const cancelar = useMutation({
     mutationFn: (id_compra: number) => api.put(`/compras/${id_compra}/cancelar`),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['compras'] }); setCancelTarget(null) },
   })
 
-  const setMain = (k: keyof Omit<CompraForm, 'detalle'>) => (e: React.ChangeEvent<HTMLSelectElement>) =>
+  const setMain = (k: keyof Omit<CompraForm, 'detalle'>) => (e: React.ChangeEvent<HTMLSelectElement | HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }))
 
   const setItem = (idx: number, key: keyof ItemForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -146,8 +183,26 @@ export function ComprasPage() {
     </span>
   )
 
+  const getTipoCompraLabel = (tipo: Compra['tipo_compra']) => {
+    if (tipo === 'local') return 'Local'
+    return 'Importación'
+  }
+
+  const getNumeroDocumento = (compra: Compra) => {
+    if (compra.tipo_compra === 'local') return compra.numero_control ?? compra.codigo_generacion ?? '—'
+    return compra.numero_importacion ?? compra.numero_control ?? '—'
+  }
+
+  const getFacturaProveedor = (compra: Compra) => {
+    if (compra.tipo_compra === 'local') return compra.sello_recepcion ?? '—'
+    return compra.numero_factura ?? '—'
+  }
+
   const columns: Column<Compra>[] = [
-    { key: 'id_compra', label: 'ID', className: 'w-16 text-white/40' },
+    { key: 'fecha', label: 'Fecha', render: (r) => <span className="text-white/70">{new Date(r.fecha).toLocaleString()}</span> },
+    { key: 'numero_documento', label: 'Número de documento', render: (r) => (
+      <span className="font-mono text-[#A29BFE]">{getNumeroDocumento(r)}</span>
+    )},
     { key: 'proveedor_nombre', label: 'Proveedor', render: (r) => (
       <div className="flex items-center gap-2">
         <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#4A00E0]/30 to-[#8E2DE2]/30 flex items-center justify-center">
@@ -156,8 +211,8 @@ export function ComprasPage() {
         <span className="font-medium text-white">{r.proveedor_nombre}</span>
       </div>
     )},
-    { key: 'fecha', label: 'Fecha', render: (r) => <span className="text-white/70">{new Date(r.fecha).toLocaleString()}</span> },
-    { key: 'total', label: 'Total', render: (r) => <span className="font-medium text-white">${Number(r.total).toFixed(2)}</span> },
+    { key: 'numero_factura', label: 'Factura del proveedor', render: (r) => <span className="text-white/70">{getFacturaProveedor(r)}</span> },
+    { key: 'tipo_compra', label: 'Tipo de compra', render: (r) => <span className="text-white/70">{getTipoCompraLabel(r.tipo_compra)}</span> },
     { key: 'estado', label: 'Estado', render: (r) => getEstadoBadge(r.estado) },
   ]
 
@@ -183,7 +238,7 @@ export function ComprasPage() {
             </button>
             {r.estado === 'pendiente' && (
               <>
-                <button onClick={() => setReceiveTarget(r)} className="glass-btn p-1.5 text-green-400 border-green-500/20 hover:bg-green-500/10" title="Recibir">
+                <button onClick={() => handleReceive(r)} className="glass-btn p-1.5 text-green-400 border-green-500/20 hover:bg-green-500/10" title="Recibir">
                   <CheckCircle2 size={14} strokeWidth={1.5} />
                 </button>
                 <button onClick={() => setCancelTarget(r)} className="glass-btn p-1.5 text-red-400 border-red-500/20 hover:bg-red-500/10" title="Cancelar">
@@ -213,6 +268,47 @@ export function ComprasPage() {
               </select>
             </div>
           </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="text-white/70 text-sm font-medium block mb-1.5">Tipo de compra *</label>
+              <select value={form.tipo_compra} onChange={setMain('tipo_compra')} className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
+                <option value="local">Local (DTE)</option>
+                <option value="importacion_aerea">Importación aérea (RTA)</option>
+                <option value="importacion_maritima">Importación marítima (RET)</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-white/70 text-sm font-medium block mb-1.5">Número de factura</label>
+              <input value={form.numero_factura} onChange={setMain('numero_factura')} className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none" placeholder="Opcional" />
+            </div>
+          </div>
+
+          {form.tipo_compra === 'local' ? (
+            <div className="glass-card !p-4 space-y-4">
+              <p className="text-white font-medium">Datos DTE del proveedor</p>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-white/70 text-sm font-medium block mb-1.5">Código de generación</label>
+                  <input value={form.codigo_generacion} onChange={setMain('codigo_generacion')} className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none" placeholder="Opcional" />
+                </div>
+                <div>
+                  <label className="text-white/70 text-sm font-medium block mb-1.5">Número de control</label>
+                  <input value={form.numero_control} onChange={setMain('numero_control')} className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none" placeholder="Opcional" />
+                </div>
+              </div>
+              <div>
+                <label className="text-white/70 text-sm font-medium block mb-1.5">Sello de recepción</label>
+                <input value={form.sello_recepcion} onChange={setMain('sello_recepcion')} className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none" placeholder="Opcional" />
+              </div>
+            </div>
+          ) : (
+            <div className="glass-card !p-4">
+              <p className="text-white/70 text-sm">
+                El número de importación se genera automáticamente al guardar la compra.
+              </p>
+            </div>
+          )}
 
           <div className="glass-card !p-4">
             <div className="flex items-center justify-between mb-3">
@@ -260,7 +356,7 @@ export function ComprasPage() {
         </form>
       </GlassModal>
 
-      <GlassModal open={detailId !== null} onClose={() => setDetailId(null)} title={`Detalle compra #${detailId ?? ''}`} maxWidth="max-w-3xl">
+      <GlassModal open={detailId !== null} onClose={() => setDetailId(null)} title="Detalle de compra" maxWidth="max-w-3xl">
         {loadingDetalle || !detalleCompra ? (
           <p className="text-white/60 text-sm">Cargando detalle...</p>
         ) : (
@@ -268,13 +364,26 @@ export function ComprasPage() {
             <div className="grid grid-cols-2 gap-3 text-sm">
               <p className="text-white/70">Proveedor: <span className="text-white">{detalleCompra.proveedor_nombre}</span></p>
               <p className="text-white/70">Estado: {getEstadoBadge(detalleCompra.estado)}</p>
+              <p className="text-white/70">Tipo: <span className="text-white">{getTipoCompraLabel(detalleCompra.tipo_compra)}</span></p>
+              <p className="text-white/70">Número de documento: <span className="text-white font-mono">{getNumeroDocumento(detalleCompra)}</span></p>
               <p className="text-white/70">Fecha: <span className="text-white">{new Date(detalleCompra.fecha).toLocaleString()}</span></p>
               <p className="text-white/70">Total: <span className="text-white font-semibold">${Number(detalleCompra.total).toFixed(2)}</span></p>
+              <p className="text-white/70">Factura del proveedor: <span className="text-white">{getFacturaProveedor(detalleCompra)}</span></p>
             </div>
+            {(detalleCompra.codigo_generacion || detalleCompra.numero_control || detalleCompra.sello_recepcion) && (
+              <div className="glass-card !p-4">
+                <p className="mb-3 text-white font-medium">DTE</p>
+                <div className="space-y-2">
+                  <p className="text-white/70">Código de generación: <span className="text-white">{detalleCompra.codigo_generacion ?? '—'}</span></p>
+                  <p className="text-white/70">Número de control: <span className="text-white">{detalleCompra.numero_control ?? '—'}</span></p>
+                  <p className="text-white/70">Sello de recepción: <span className="text-white break-all">{detalleCompra.sello_recepcion ?? '—'}</span></p>
+                </div>
+              </div>
+            )}
             <div className="glass-card !p-0 overflow-hidden">
               <table className="w-full text-sm">
                 <thead><tr className="border-b border-white/10 text-white/60">
-                  <th className="text-left px-3 py-2">Producto ID</th>
+                  <th className="text-left px-3 py-2">Producto</th>
                   <th className="text-left px-3 py-2">Cantidad</th>
                   <th className="text-left px-3 py-2">P. Unitario</th>
                   <th className="text-left px-3 py-2">Subtotal</th>
@@ -282,7 +391,7 @@ export function ComprasPage() {
                 <tbody>
                   {detalleCompra.detalle.map((d) => (
                     <tr key={d.id_detalle} className="border-b border-white/5 text-white/80">
-                      <td className="px-3 py-2">#{d.id_producto}</td>
+                      <td className="px-3 py-2">{d.producto_nombre}</td>
                       <td className="px-3 py-2">{d.cantidad}</td>
                       <td className="px-3 py-2">${Number(d.precio_unitario).toFixed(2)}</td>
                       <td className="px-3 py-2">${Number(d.subtotal).toFixed(2)}</td>
@@ -295,7 +404,7 @@ export function ComprasPage() {
         )}
       </GlassModal>
 
-      <GlassModal open={!!receiveTarget} onClose={() => setReceiveTarget(null)} title={`Recibir compra #${receiveTarget?.id_compra ?? ''}`}>
+      <GlassModal open={!!receiveTarget} onClose={() => setReceiveTarget(null)} title="Recibir compra">
         <div className="space-y-4">
           <p className="text-white/70 text-sm">Selecciona la bodega donde se ingresara el inventario.</p>
           <div>
@@ -323,7 +432,7 @@ export function ComprasPage() {
       <ConfirmModal
         open={!!cancelTarget}
         title="Cancelar compra"
-        message={`¿Cancelar compra #${cancelTarget?.id_compra}?`}
+        message="Cancelar esta compra?"
         confirmLabel="Cancelar compra"
         loading={cancelar.isPending}
         onConfirm={() => cancelTarget && cancelar.mutate(cancelTarget.id_compra)}

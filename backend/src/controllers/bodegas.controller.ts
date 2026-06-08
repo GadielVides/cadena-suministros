@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
+import { codigoBodega } from '../utils/nomenclatura';
 
 interface BodegaRow {
   id_bodega: number;
@@ -7,6 +8,7 @@ interface BodegaRow {
   ubicacion: string | null;
   id_sucursal: number;
   activo: boolean;
+  codigo?: string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -30,7 +32,7 @@ export const listarBodegas = async (
       `
     );
 
-    res.json({ ok: true, data: rows });
+    res.json({ ok: true, data: rows.map((row) => ({ ...row, codigo: codigoBodega(row.id_bodega) })) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar bodegas' });
   }
@@ -62,7 +64,7 @@ export const obtenerBodega = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoBodega(rows[0].id_bodega) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al obtener bodega' });
   }
@@ -93,7 +95,7 @@ export const crearBodega = async (
       [nombre, ubicacion ?? null, id_sucursal]
     );
 
-    res.status(201).json({ ok: true, data: rows[0] });
+    res.status(201).json({ ok: true, data: { ...rows[0], codigo: codigoBodega(rows[0].id_bodega) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al crear bodega' });
   }
@@ -136,7 +138,7 @@ export const actualizarBodega = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoBodega(rows[0].id_bodega) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar bodega' });
   }
@@ -169,7 +171,7 @@ export const eliminarBodega = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoBodega(rows[0].id_bodega) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al eliminar bodega' });
   }

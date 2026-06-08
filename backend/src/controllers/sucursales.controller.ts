@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
+import { codigoSucursal } from '../utils/nomenclatura';
 
 interface SucursalRow {
   id_sucursal: number;
@@ -7,6 +8,7 @@ interface SucursalRow {
   direccion: string | null;
   telefono: string | null;
   activo: boolean;
+  codigo?: string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -30,7 +32,7 @@ export const listarSucursales = async (
       `
     );
 
-    res.json({ ok: true, data: rows });
+    res.json({ ok: true, data: rows.map((row) => ({ ...row, codigo: codigoSucursal(row.id_sucursal) })) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar sucursales' });
   }
@@ -62,7 +64,7 @@ export const obtenerSucursal = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoSucursal(rows[0].id_sucursal) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al obtener sucursal' });
   }
@@ -93,7 +95,7 @@ export const crearSucursal = async (
       [nombre, direccion ?? null, telefono ?? null]
     );
 
-    res.status(201).json({ ok: true, data: rows[0] });
+    res.status(201).json({ ok: true, data: { ...rows[0], codigo: codigoSucursal(rows[0].id_sucursal) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al crear sucursal' });
   }
@@ -136,7 +138,7 @@ export const actualizarSucursal = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoSucursal(rows[0].id_sucursal) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar sucursal' });
   }
@@ -169,7 +171,7 @@ export const eliminarSucursal = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoSucursal(rows[0].id_sucursal) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al eliminar sucursal' });
   }

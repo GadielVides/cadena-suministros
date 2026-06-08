@@ -16,11 +16,15 @@ interface Logistica {
   repartidor_nombre: string
   repartidor_apellido: string
   vehiculo_placa: string
+  pedido_codigo: string
+  repartidor_codigo: string
+  vehiculo_codigo: string
+  codigo: string
 }
 
-interface Pedido { id_pedido: number; estado: string; direccion_entrega: string }
-interface Usuario { id_usuario: number; id_rol: number; nombre: string; apellido: string }
-interface Vehiculo { id_vehiculo: number; placa: string }
+interface Pedido { id_pedido: number; codigo: string; estado: string; direccion_entrega: string }
+interface Usuario { id_usuario: number; codigo: string; id_rol: number; nombre: string; apellido: string }
+interface Vehiculo { id_vehiculo: number; codigo: string; placa: string }
 
 const ESTADOS = ['asignado', 'en_ruta', 'completado', 'cancelado']
 
@@ -83,8 +87,8 @@ export function LogisticaPage() {
   )
 
   const columns: Column<Logistica>[] = [
-    { key: 'id_logistica', label: 'ID', className: 'w-16 text-white/40' },
-    { key: 'id_pedido', label: 'Pedido', render: (r) => <span className="text-white">#{r.id_pedido}</span> },
+    { key: 'codigo', label: 'Código', render: (r) => <span className="font-mono text-[#A29BFE]">{r.codigo}</span> },
+    { key: 'pedido_codigo', label: 'Pedido', render: (r) => <span className="font-mono text-white">{r.pedido_codigo}</span> },
     { key: 'repartidor_nombre', label: 'Repartidor', render: (r) => (
       <div className="flex items-center gap-2">
         <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#4A00E0]/30 to-[#8E2DE2]/30 flex items-center justify-center">
@@ -108,8 +112,8 @@ export function LogisticaPage() {
 
       <div className="glass-card !p-4 mb-4 flex items-end gap-3">
         <div className="flex-1">
-          <label className="text-white/70 text-sm font-medium block mb-1.5">Filtrar por repartidor (id_usuario)</label>
-          <input value={repartidorFilter} onChange={(e) => setRepartidorFilter(e.target.value)} className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none" placeholder="Ej: 10" />
+          <label className="text-white/70 text-sm font-medium block mb-1.5">Filtrar por repartidor</label>
+          <input value={repartidorFilter} onChange={(e) => setRepartidorFilter(e.target.value)} className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none" placeholder="Código o número" />
         </div>
         <GlassButton variant="glass" onClick={() => repartidorFilter ? filterByRepartidor.mutate(Number(repartidorFilter)) : qc.invalidateQueries({ queryKey: ['logistica'] })}>
           <Search size={14} strokeWidth={1.5} /> Buscar
@@ -135,7 +139,7 @@ export function LogisticaPage() {
             <label className="text-white/70 text-sm font-medium block mb-1.5">Pedido pendiente *</label>
             <select value={form.id_pedido} onChange={(e) => setForm((f) => ({ ...f, id_pedido: e.target.value }))} required className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
               <option value="">Selecciona pedido</option>
-              {pedidos.map((p) => <option key={p.id_pedido} value={p.id_pedido}>#{p.id_pedido} · {p.direccion_entrega}</option>)}
+              {pedidos.map((p) => <option key={p.id_pedido} value={p.id_pedido}>{p.codigo} · {p.direccion_entrega}</option>)}
             </select>
           </div>
           <div className="grid grid-cols-2 gap-4">
@@ -143,14 +147,14 @@ export function LogisticaPage() {
               <label className="text-white/70 text-sm font-medium block mb-1.5">Repartidor *</label>
               <select value={form.id_repartidor} onChange={(e) => setForm((f) => ({ ...f, id_repartidor: e.target.value }))} required className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
                 <option value="">Selecciona repartidor</option>
-                {usuarios.map((u) => <option key={u.id_usuario} value={u.id_usuario}>{u.nombre} {u.apellido}</option>)}
+                {usuarios.map((u) => <option key={u.id_usuario} value={u.id_usuario}>{u.codigo} · {u.nombre} {u.apellido}</option>)}
               </select>
             </div>
             <div>
               <label className="text-white/70 text-sm font-medium block mb-1.5">Vehiculo *</label>
               <select value={form.id_vehiculo} onChange={(e) => setForm((f) => ({ ...f, id_vehiculo: e.target.value }))} required className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
                 <option value="">Selecciona vehiculo</option>
-                {vehiculos.map((v) => <option key={v.id_vehiculo} value={v.id_vehiculo}>{v.placa}</option>)}
+                {vehiculos.map((v) => <option key={v.id_vehiculo} value={v.id_vehiculo}>{v.codigo} · {v.placa}</option>)}
               </select>
             </div>
           </div>
@@ -162,7 +166,7 @@ export function LogisticaPage() {
         </form>
       </GlassModal>
 
-      <GlassModal open={!!editing} onClose={() => setEditing(null)} title={`Estado logistica #${editing?.id_logistica ?? ''}`}>
+      <GlassModal open={!!editing} onClose={() => setEditing(null)} title="Cambiar estado de logística">
         <div className="space-y-4">
           <div>
             <label className="text-white/70 text-sm font-medium block mb-1.5">Estado *</label>

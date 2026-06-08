@@ -1,11 +1,16 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
+import { toNullableNumber } from '../utils/number.utils';
+import { codigoPedido } from '../utils/nomenclatura';
 
 interface PedidoRow {
   id_pedido: number;
   id_venta: number;
   id_cliente: number;
   direccion_entrega: string;
+  latitud: number | null;
+  longitud: number | null;
+  lugar_legible: string | null;
   pedido_created_at: Date | null;
   venta_fecha?: Date;
   fecha_estimada: Date | null;
@@ -14,6 +19,7 @@ interface PedidoRow {
   cliente_apellido?: string;
   venta_total?: number;
   venta_estado?: string;
+  codigo?: string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -27,6 +33,13 @@ const parseId = (value: string | string[] | undefined): number | null => {
   return Number.isNaN(parsed) ? null : parsed;
 };
 
+const normalizePedidoRow = (row: PedidoRow): PedidoRow => ({
+  ...row,
+  latitud: toNullableNumber(row.latitud),
+  longitud: toNullableNumber(row.longitud),
+  codigo: codigoPedido(row.id_pedido),
+});
+
 export const listarPedidos = async (
   _req: Request,
   res: Response
@@ -39,6 +52,9 @@ export const listarPedidos = async (
         p.id_venta,
         p.id_cliente,
         p.direccion_entrega,
+        p.latitud,
+        p.longitud,
+        p.lugar_legible,
         p.fecha_estimada,
         p.estado,
         p.created_at AS pedido_created_at,
@@ -54,7 +70,10 @@ export const listarPedidos = async (
       `
     );
 
-    res.json({ ok: true, data: rows });
+    res.json({
+      ok: true,
+      data: rows.map(normalizePedidoRow),
+    });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar pedidos' });
   }
@@ -79,6 +98,9 @@ export const obtenerPedido = async (
         p.id_venta,
         p.id_cliente,
         p.direccion_entrega,
+        p.latitud,
+        p.longitud,
+        p.lugar_legible,
         p.fecha_estimada,
         p.estado,
         p.created_at AS pedido_created_at,
@@ -100,7 +122,10 @@ export const obtenerPedido = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({
+      ok: true,
+      data: normalizePedidoRow(rows[0]),
+    });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al obtener pedido' });
   }
@@ -129,7 +154,7 @@ export const actualizarEstadoPedido = async (
       UPDATE pedidos
       SET estado = $1
       WHERE id_pedido = $2
-      RETURNING id_pedido, id_venta, id_cliente, direccion_entrega, fecha_estimada, estado
+      RETURNING id_pedido, id_venta, id_cliente, direccion_entrega, latitud, longitud, lugar_legible, fecha_estimada, estado
       `,
       [estado, idPedido]
     );
@@ -139,7 +164,10 @@ export const actualizarEstadoPedido = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({
+      ok: true,
+      data: normalizePedidoRow(rows[0]),
+    });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar pedido' });
   }

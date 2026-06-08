@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
+import { codigoProducto } from '../utils/nomenclatura';
 
 interface ProductoRow {
   id_producto: number;
@@ -9,6 +10,7 @@ interface ProductoRow {
   precio_costo: number;
   id_categoria: number;
   activo: boolean;
+  codigo?: string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -45,7 +47,13 @@ export const listarProductos = async (
       [limite, offset]
     );
 
-    res.json({ ok: true, data: rows, total, pagina: safePagina, limite: safeLimite });
+    res.json({
+      ok: true,
+      data: rows.map((row) => ({ ...row, codigo: codigoProducto(row.id_producto) })),
+      total,
+      pagina: safePagina,
+      limite: safeLimite,
+    });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar productos' });
   }
@@ -77,7 +85,7 @@ export const obtenerProducto = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoProducto(rows[0].id_producto) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al obtener producto' });
   }
@@ -118,7 +126,7 @@ export const crearProducto = async (
       [nombre, descripcion ?? null, precio_venta, precio_costo, id_categoria]
     );
 
-    res.status(201).json({ ok: true, data: rows[0] });
+    res.status(201).json({ ok: true, data: { ...rows[0], codigo: codigoProducto(rows[0].id_producto) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al crear producto' });
   }
@@ -168,7 +176,7 @@ export const actualizarProducto = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoProducto(rows[0].id_producto) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar producto' });
   }
@@ -201,7 +209,7 @@ export const eliminarProducto = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoProducto(rows[0].id_producto) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al eliminar producto' });
   }

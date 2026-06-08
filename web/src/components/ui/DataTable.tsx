@@ -20,8 +20,21 @@ interface DataTableProps<T> {
 }
 
 export function DataTable<T>({
-  columns, data, isLoading, error, actions, keyExtractor, emptyMessage = 'Sin registros',
+  columns,
+  data,
+  isLoading,
+  error,
+  actions,
+  keyExtractor,
+  emptyMessage = 'Sin registros',
 }: DataTableProps<T>) {
+  const firstRow = data[0] as Record<string, unknown> | undefined
+  const hasCodigo = Boolean(firstRow && typeof firstRow.codigo !== 'undefined')
+  const visibleColumns = columns.filter((col) => !String(col.key).startsWith('id_'))
+  const mergedColumns = hasCodigo && !visibleColumns.some((col) => String(col.key) === 'codigo')
+    ? [{ key: 'codigo', label: 'Codigo', className: 'w-28 text-[#A29BFE] font-mono' }, ...visibleColumns]
+    : visibleColumns
+
   if (isLoading) {
     return (
       <div className="glass-card flex items-center justify-center py-16">
@@ -44,7 +57,7 @@ export function DataTable<T>({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-white/10">
-              {columns.map((col) => (
+              {mergedColumns.map((col) => (
                 <th
                   key={String(col.key)}
                   className={`px-4 py-3 text-left text-white/50 font-medium text-xs uppercase tracking-wider ${col.className ?? ''}`}
@@ -62,8 +75,10 @@ export function DataTable<T>({
           <tbody>
             {data.length === 0 ? (
               <tr>
-                <td colSpan={columns.length + (actions ? 1 : 0)}
-                  className="px-4 py-12 text-center text-white/30 text-sm">
+                <td
+                  colSpan={mergedColumns.length + (actions ? 1 : 0)}
+                  className="px-4 py-12 text-center text-white/30 text-sm"
+                >
                   {emptyMessage}
                 </td>
               </tr>
@@ -76,7 +91,7 @@ export function DataTable<T>({
                   transition={{ duration: 0.2, delay: idx * 0.03 }}
                   className="border-b border-white/5 hover:bg-white/[0.03] transition-colors"
                 >
-                  {columns.map((col) => (
+                  {mergedColumns.map((col) => (
                     <td key={String(col.key)} className={`px-4 py-3 text-white/80 ${col.className ?? ''}`}>
                       {col.render
                         ? col.render(row)

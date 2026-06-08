@@ -1,10 +1,12 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
+import { codigoRol } from '../utils/nomenclatura';
 
 interface RolRow {
   id_rol: number;
   nombre: string;
   descripcion: string | null;
+  codigo?: string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -20,7 +22,7 @@ export const listarRoles = async (_req: Request, res: Response): Promise<void> =
       'SELECT id_rol, nombre, descripcion FROM roles ORDER BY id_rol'
     );
 
-    res.json({ ok: true, data: rows });
+    res.json({ ok: true, data: rows.map((row) => ({ ...row, codigo: codigoRol(row.id_rol) })) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar roles' });
   }
@@ -45,7 +47,7 @@ export const obtenerRol = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoRol(rows[0].id_rol) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al obtener rol' });
   }
@@ -72,7 +74,7 @@ export const crearRol = async (req: Request, res: Response): Promise<void> => {
       [nombre, descripcion ?? null]
     );
 
-    res.status(201).json({ ok: true, data: rows[0] });
+    res.status(201).json({ ok: true, data: { ...rows[0], codigo: codigoRol(rows[0].id_rol) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al crear rol' });
   }
@@ -114,7 +116,7 @@ export const actualizarRol = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoRol(rows[0].id_rol) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar rol' });
   }
@@ -139,7 +141,7 @@ export const eliminarRol = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoRol(rows[0].id_rol) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al eliminar rol' });
   }

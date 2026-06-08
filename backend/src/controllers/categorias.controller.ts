@@ -1,10 +1,12 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
+import { codigoCategoria } from '../utils/nomenclatura';
 
 interface CategoriaRow {
   id_categoria: number;
   nombre: string;
   descripcion: string | null;
+  codigo?: string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -23,7 +25,7 @@ export const listarCategorias = async (
       'SELECT id_categoria, nombre, descripcion FROM categorias ORDER BY id_categoria'
     );
 
-    res.json({ ok: true, data: rows });
+    res.json({ ok: true, data: rows.map((row) => ({ ...row, codigo: codigoCategoria(row.id_categoria) })) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar categorias' });
   }
@@ -51,7 +53,7 @@ export const obtenerCategoria = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoCategoria(rows[0].id_categoria) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al obtener categoria' });
   }
@@ -81,7 +83,7 @@ export const crearCategoria = async (
       [nombre, descripcion ?? null]
     );
 
-    res.status(201).json({ ok: true, data: rows[0] });
+    res.status(201).json({ ok: true, data: { ...rows[0], codigo: codigoCategoria(rows[0].id_categoria) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al crear categoria' });
   }
@@ -123,7 +125,7 @@ export const actualizarCategoria = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoCategoria(rows[0].id_categoria) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar categoria' });
   }
@@ -151,7 +153,7 @@ export const eliminarCategoria = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoCategoria(rows[0].id_categoria) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al eliminar categoria' });
   }

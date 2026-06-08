@@ -16,12 +16,14 @@ interface Inventario {
   stock_maximo: number
   bodega_nombre: string
   producto_nombre: string
+  codigo?: string
 }
 
 interface Opcion {
   id_bodega?: number
   id_producto?: number
   nombre: string
+  codigo?: string
 }
 
 interface InvForm {
@@ -92,7 +94,6 @@ export function InventarioPage() {
     setForm((f) => ({ ...f, [k]: e.target.value }))
 
   const columns: Column<Inventario>[] = [
-    { key: 'id_inventario', label: 'ID', className: 'w-16 text-white/40' },
     { key: 'producto_nombre', label: 'Producto', render: (r) => (
       <div className="flex items-center gap-2">
         <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#12C2E9]/30 to-[#2575FC]/30 flex items-center justify-center flex-shrink-0">
@@ -102,6 +103,7 @@ export function InventarioPage() {
       </div>
     )},
     { key: 'bodega_nombre', label: 'Bodega', render: (r) => <span className="text-white/70">{r.bodega_nombre}</span> },
+    { key: 'codigo', label: 'Código', render: (r) => <span className="font-mono text-[#A29BFE]">{r.codigo ?? `PRD-${String(r.id_producto).padStart(5, '0')}`}</span> },
     { key: 'cantidad', label: 'Cantidad actual', render: (r) => (
       <span className={`font-semibold ${r.cantidad <= r.stock_minimo ? 'text-red-400' : 'text-white'}`}>{r.cantidad}</span>
     )},
@@ -142,8 +144,8 @@ export function InventarioPage() {
               <label className="text-white/70 text-sm font-medium block mb-1.5">Bodega *</label>
               <select value={form.id_bodega} onChange={set('id_bodega')} disabled={!!modal.editing} required
                 className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none disabled:opacity-60">
-                <option value="">Selecciona bodega</option>
-                {bodegas.map((b) => <option key={b.id_bodega} value={b.id_bodega}>{b.nombre}</option>)}
+              <option value="">Selecciona bodega</option>
+                {bodegas.map((b) => <option key={b.id_bodega} value={b.id_bodega}>{b.codigo ?? `BOD-${String(b.id_bodega).padStart(3, '0')}`} · {b.nombre}</option>)}
               </select>
             </div>
             <div>
@@ -151,7 +153,7 @@ export function InventarioPage() {
               <select value={form.id_producto} onChange={set('id_producto')} disabled={!!modal.editing} required
                 className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none disabled:opacity-60">
                 <option value="">Selecciona producto</option>
-                {productos.map((p) => <option key={p.id_producto} value={p.id_producto}>{p.nombre}</option>)}
+                {productos.map((p) => <option key={p.id_producto} value={p.id_producto}>{p.codigo ?? `PRD-${String(p.id_producto).padStart(5, '0')}`} · {p.nombre}</option>)}
               </select>
             </div>
           </div>

@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
+import { codigoCliente } from '../utils/nomenclatura';
 
 interface ClienteRow {
   id_cliente: number;
@@ -9,6 +10,7 @@ interface ClienteRow {
   telefono: string | null;
   direccion: string | null;
   activo: boolean;
+  codigo?: string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -36,7 +38,7 @@ export const listarClientes = async (
       `
     );
 
-    res.json({ ok: true, data: rows });
+    res.json({ ok: true, data: rows.map((row) => ({ ...row, codigo: codigoCliente(row.id_cliente) })) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar clientes' });
   }
@@ -68,7 +70,7 @@ export const obtenerCliente = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoCliente(rows[0].id_cliente) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al obtener cliente' });
   }
@@ -101,7 +103,7 @@ export const crearCliente = async (
       [nombre, apellido, email ?? null, telefono ?? null, direccion ?? null]
     );
 
-    res.status(201).json({ ok: true, data: rows[0] });
+    res.status(201).json({ ok: true, data: { ...rows[0], codigo: codigoCliente(rows[0].id_cliente) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al crear cliente' });
   }
@@ -146,7 +148,7 @@ export const actualizarCliente = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoCliente(rows[0].id_cliente) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar cliente' });
   }
@@ -179,7 +181,7 @@ export const eliminarCliente = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoCliente(rows[0].id_cliente) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al eliminar cliente' });
   }

@@ -1,6 +1,5 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
-
 interface TrackingRow {
   id_tracking: number;
   id_pedido: number;
@@ -8,6 +7,7 @@ interface TrackingRow {
   descripcion: string | null;
   id_usuario: number;
   created_at: Date;
+  pedido_codigo?: string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -35,10 +35,11 @@ export const listarTrackingPorPedido = async (
 
     const { rows } = await pool.query<TrackingRow>(
       `
-      SELECT id_tracking, id_pedido, estado, descripcion, id_usuario, created_at
-      FROM tracking
-      WHERE id_pedido = $1
-      ORDER BY created_at ASC
+      SELECT t.id_tracking, t.id_pedido, t.estado, t.descripcion, t.id_usuario, t.created_at, p.codigo AS pedido_codigo
+      FROM tracking t
+      INNER JOIN pedidos p ON p.id_pedido = t.id_pedido
+      WHERE t.id_pedido = $1
+      ORDER BY t.created_at ASC
       `,
       [idPedido]
     );
@@ -72,9 +73,14 @@ export const crearTracking = async (
 
     const { rows } = await pool.query<TrackingRow>(
       `
-      INSERT INTO tracking (id_pedido, estado, descripcion, id_usuario)
-      VALUES ($1, $2, $3, $4)
-      RETURNING id_tracking, id_pedido, estado, descripcion, id_usuario, created_at
+      WITH nuevo_tracking AS (
+        INSERT INTO tracking (id_pedido, estado, descripcion, id_usuario)
+        VALUES ($1, $2, $3, $4)
+        RETURNING id_tracking, id_pedido, estado, descripcion, id_usuario, created_at
+      )
+      SELECT t.*, p.codigo AS pedido_codigo
+      FROM nuevo_tracking t
+      INNER JOIN pedidos p ON p.id_pedido = t.id_pedido
       `,
       [id_pedido, estado, descripcion ?? null, req.usuario.id_usuario]
     );

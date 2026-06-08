@@ -103,7 +103,7 @@ export function ProductosPage() {
   const set = (k: keyof ProdForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }))
 
-  const catName = (id: number) => categorias.find((c) => c.id_categoria === id)?.nombre ?? `#${id}`
+  const catName = (id: number) => categorias.find((c) => c.id_categoria === id)?.nombre ?? 'Sin categoria'
 
   const columns: Column<Producto>[] = [
     { key: 'id_producto', label: 'ID', className: 'w-16 text-white/40' },

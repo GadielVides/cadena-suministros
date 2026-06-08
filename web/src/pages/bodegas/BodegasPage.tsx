@@ -71,7 +71,7 @@ export function BodegasPage() {
   const set = (k: keyof BodegaForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }))
 
-  const sucursalNombre = (id: number) => sucursales.find((s) => s.id_sucursal === id)?.nombre ?? `#${id}`
+  const sucursalNombre = (id: number) => sucursales.find((s) => s.id_sucursal === id)?.nombre ?? 'Sin sucursal'
 
   const columns: Column<Bodega>[] = [
     { key: 'id_bodega', label: 'ID', className: 'w-16 text-white/40' },

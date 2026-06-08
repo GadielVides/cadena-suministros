@@ -1,5 +1,11 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
+import { toNullableNumber } from '../utils/number.utils';
+import {
+  generarCodigoGeneracion,
+  generarNumeroControl,
+  generarSelloRecepcion,
+} from '../utils/nomenclatura';
 
 interface VentaRow {
   id_venta: number;
@@ -9,6 +15,9 @@ interface VentaRow {
   fecha: Date;
   total: number;
   estado: string;
+  codigo_generacion?: string | null;
+  numero_control?: string | null;
+  sello_recepcion?: string | null;
   cliente_nombre?: string;
   cliente_apellido?: string;
 }
@@ -21,11 +30,12 @@ interface DetalleVentaRow {
   precio_unitario: number;
   costo_unitario: number;
   subtotal: number;
+  producto_nombre?: string;
 }
 
 interface InventarioSaldoRow {
   id_inventario: number;
-  cantidad: number;
+  cantidad: number | string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -42,6 +52,18 @@ const parseId = (value: string | string[] | undefined): number | null => {
 const calcularSubtotal = (cantidad: number, precioUnitario: number): number => {
   return Number((cantidad * precioUnitario).toFixed(2));
 };
+
+const formatearNombreCompleto = (nombre?: string | null, apellido?: string | null): string | null => {
+  const partes = [nombre, apellido].filter((parte): parte is string => Boolean(parte && parte.trim()));
+  return partes.length > 0 ? partes.join(' ') : null;
+};
+
+const normalizeVentaRow = (row: VentaRow): VentaRow => ({
+  ...row,
+  codigo_generacion: row.codigo_generacion ?? null,
+  numero_control: row.numero_control ?? null,
+  sello_recepcion: row.sello_recepcion ?? null,
+});
 
 export const listarVentas = async (
   req: Request,
@@ -62,6 +84,7 @@ export const listarVentas = async (
     const { rows } = await pool.query<VentaRow>(
       `
       SELECT v.id_venta, v.id_cliente, v.id_usuario, v.id_sucursal, v.fecha, v.total, v.estado,
+             v.codigo_generacion, v.numero_control, v.sello_recepcion,
              c.nombre AS cliente_nombre, c.apellido AS cliente_apellido
       FROM ventas v
       INNER JOIN clientes c ON c.id_cliente = v.id_cliente
@@ -71,7 +94,7 @@ export const listarVentas = async (
       [limite, offset]
     );
 
-    res.json({ ok: true, data: rows, total, pagina: safePagina, limite: safeLimite });
+    res.json({ ok: true, data: rows.map(normalizeVentaRow), total, pagina: safePagina, limite: safeLimite });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar ventas' });
   }
@@ -92,6 +115,7 @@ export const obtenerVenta = async (
     const ventaResult = await pool.query<VentaRow>(
       `
       SELECT v.id_venta, v.id_cliente, v.id_usuario, v.id_sucursal, v.fecha, v.total, v.estado,
+             v.codigo_generacion, v.numero_control, v.sello_recepcion,
              c.nombre AS cliente_nombre, c.apellido AS cliente_apellido
       FROM ventas v
       INNER JOIN clientes c ON c.id_cliente = v.id_cliente
@@ -107,15 +131,17 @@ export const obtenerVenta = async (
 
     const detalleResult = await pool.query<DetalleVentaRow>(
       `
-      SELECT id_detalle, id_venta, id_producto, cantidad, precio_unitario, costo_unitario, subtotal
-      FROM detalle_ventas
-      WHERE id_venta = $1
+      SELECT dv.id_detalle, dv.id_venta, dv.id_producto, dv.cantidad, dv.precio_unitario, dv.costo_unitario, dv.subtotal,
+             p.nombre AS producto_nombre
+      FROM detalle_ventas dv
+      INNER JOIN productos p ON p.id_producto = dv.id_producto
+      WHERE dv.id_venta = $1
       ORDER BY id_detalle
       `,
       [idVenta]
     );
 
-    res.json({ ok: true, data: { ...ventaResult.rows[0], detalle: detalleResult.rows } });
+    res.json({ ok: true, data: { ...normalizeVentaRow(ventaResult.rows[0]), detalle: detalleResult.rows } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al obtener venta' });
   }
@@ -130,13 +156,26 @@ export const crearVenta = async (
     return;
   }
 
-  const { id_cliente, id_sucursal, id_bodega, fecha, direccion_entrega, detalle } =
+  const {
+    id_cliente,
+    id_sucursal,
+    id_bodega,
+    fecha,
+    direccion_entrega,
+    latitud,
+    longitud,
+    lugar_legible,
+    detalle,
+  } =
     req.body as {
       id_cliente?: number;
       id_sucursal?: number;
       id_bodega?: number;
       fecha?: string;
       direccion_entrega?: string;
+      latitud?: number | null;
+      longitud?: number | null;
+      lugar_legible?: string | null;
       detalle?: Array<{
         id_producto: number;
         cantidad: number;
@@ -169,6 +208,44 @@ export const crearVenta = async (
     );
 
     const venta = ventaResult.rows[0];
+    const codigoGeneracion = generarCodigoGeneracion();
+    const numeroControl = generarNumeroControl(venta.id_venta, id_sucursal);
+
+    const contextoResult = await client.query<{
+      cliente_nombre: string;
+      cliente_apellido: string;
+      sucursal_nombre: string;
+    }>(
+      `
+      SELECT c.nombre AS cliente_nombre, c.apellido AS cliente_apellido, s.nombre AS sucursal_nombre
+      FROM clientes c
+      INNER JOIN sucursales s ON s.id_sucursal = $2
+      WHERE c.id_cliente = $1
+      `,
+      [id_cliente, id_sucursal]
+    );
+
+    if (contextoResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(400).json({ ok: false, mensaje: 'Cliente o sucursal no encontrado' });
+      return;
+    }
+
+    const terceroNombre = formatearNombreCompleto(
+      contextoResult.rows[0].cliente_nombre,
+      contextoResult.rows[0].cliente_apellido
+    );
+    const sucursalNombre = contextoResult.rows[0].sucursal_nombre ?? null;
+
+    await client.query(
+      `
+      UPDATE ventas
+      SET codigo_generacion = $1, numero_control = $2
+      WHERE id_venta = $3
+      `,
+      [codigoGeneracion, numeroControl, venta.id_venta]
+    );
+
     const detalleRows: DetalleVentaRow[] = [];
 
     for (const item of detalle) {
@@ -188,17 +265,24 @@ export const crearVenta = async (
         return;
       }
 
-      const saldoAnterior = inventarioResult.rows[0].cantidad;
+      const saldoAnterior = toNullableNumber(inventarioResult.rows[0].cantidad);
+      const cantidadSalida = toNullableNumber(item.cantidad);
 
-      if (saldoAnterior < item.cantidad) {
+      if (saldoAnterior === null || cantidadSalida === null) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ ok: false, mensaje: 'Error al normalizar cantidades de venta' });
+        return;
+      }
+
+      if (saldoAnterior < cantidadSalida) {
         await client.query('ROLLBACK');
         res.status(400).json({ ok: false, mensaje: 'Stock insuficiente' });
         return;
       }
 
-      const saldoActual = saldoAnterior - item.cantidad;
+      const saldoActual = saldoAnterior - cantidadSalida;
 
-      const subtotal = calcularSubtotal(item.cantidad, item.precio_unitario);
+      const subtotal = calcularSubtotal(cantidadSalida, item.precio_unitario);
 
       const detalleResult = await client.query<DetalleVentaRow>(
         `
@@ -211,8 +295,8 @@ export const crearVenta = async (
           subtotal
         )
         VALUES ($1, $2, $3, $4, $5, $6)
-        RETURNING id_detalle, id_venta, id_producto, cantidad, precio_unitario, costo_unitario, subtotal
-        `,
+      RETURNING id_detalle, id_venta, id_producto, cantidad, precio_unitario, costo_unitario, subtotal
+      `,
         [venta.id_venta, item.id_producto, item.cantidad, item.precio_unitario, item.costo_unitario, subtotal]
       );
 
@@ -232,31 +316,63 @@ export const crearVenta = async (
           saldo_anterior,
           saldo_actual,
           motivo,
-          id_usuario
+          id_usuario,
+          referencia_tipo,
+          referencia_id,
+          tercero_tipo,
+          tercero_nombre,
+          sucursal_nombre
         )
-        VALUES ($1, 'salida', $2, $3, $4, 'venta', $5)
+        VALUES ($1, 'salida', $2, $3, $4, 'venta', $5, 'venta', $6, 'Cliente', $7, $8)
         `,
         [
           inventarioResult.rows[0].id_inventario,
-          item.cantidad,
+          cantidadSalida,
           saldoAnterior,
           saldoActual,
           req.usuario.id_usuario,
+          venta.id_venta,
+          terceroNombre,
+          sucursalNombre,
         ]
       );
     }
 
     await client.query(
       `
-      INSERT INTO pedidos (id_venta, id_cliente, direccion_entrega, estado)
-      VALUES ($1, $2, $3, 'pendiente')
+      INSERT INTO pedidos (
+        id_venta,
+        id_cliente,
+        direccion_entrega,
+        latitud,
+        longitud,
+        lugar_legible,
+        estado
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, 'pendiente')
       `,
-      [venta.id_venta, id_cliente, direccion_entrega]
+      [
+        venta.id_venta,
+        id_cliente,
+        direccion_entrega,
+        toNullableNumber(latitud),
+        toNullableNumber(longitud),
+        lugar_legible ?? null,
+      ]
     );
 
     await client.query('COMMIT');
 
-    res.status(201).json({ ok: true, data: { ...venta, detalle: detalleRows } });
+    res.status(201).json({
+      ok: true,
+      data: {
+        ...venta,
+        codigo_generacion: codigoGeneracion,
+        numero_control: numeroControl,
+        sello_recepcion: null,
+        detalle: detalleRows,
+      },
+    });
   } catch {
     await client.query('ROLLBACK');
     res.status(500).json({ ok: false, mensaje: 'Error al crear venta' });
@@ -282,7 +398,8 @@ export const completarVenta = async (
       UPDATE ventas
       SET estado = 'completada'
       WHERE id_venta = $1
-      RETURNING id_venta, id_cliente, id_usuario, id_sucursal, fecha, total, estado
+      RETURNING id_venta, id_cliente, id_usuario, id_sucursal, fecha, total, estado,
+                codigo_generacion, numero_control, sello_recepcion
       `,
       [idVenta]
     );
@@ -292,7 +409,31 @@ export const completarVenta = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    const venta = rows[0];
+    const selloRecepcion = venta.codigo_generacion
+      ? generarSelloRecepcion(venta.codigo_generacion, new Date())
+      : null;
+
+    if (selloRecepcion) {
+      await pool.query(
+        `
+        UPDATE ventas
+        SET sello_recepcion = $1
+        WHERE id_venta = $2
+        `,
+        [selloRecepcion, idVenta]
+      );
+    }
+
+    res.json({
+      ok: true,
+      data: {
+        ...normalizeVentaRow({
+          ...venta,
+          sello_recepcion: selloRecepcion ?? venta.sello_recepcion ?? null,
+        }),
+      },
+    });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al completar venta' });
   }
@@ -325,8 +466,13 @@ export const cancelarVenta = async (
   try {
     await client.query('BEGIN');
 
-    const ventaResult = await client.query<VentaRow>(
-      'SELECT id_venta, estado FROM ventas WHERE id_venta = $1 FOR UPDATE',
+    const ventaResult = await client.query<{
+      id_venta: number;
+      id_cliente: number;
+      id_sucursal: number;
+      estado: string;
+    }>(
+      'SELECT id_venta, id_cliente, id_sucursal, estado FROM ventas WHERE id_venta = $1 FOR UPDATE',
       [idVenta]
     );
 
@@ -341,6 +487,33 @@ export const cancelarVenta = async (
       res.status(400).json({ ok: false, mensaje: 'Venta ya cancelada' });
       return;
     }
+
+    const contextoResult = await client.query<{
+      cliente_nombre: string;
+      cliente_apellido: string;
+      sucursal_nombre: string;
+    }>(
+      `
+      SELECT c.nombre AS cliente_nombre, c.apellido AS cliente_apellido, s.nombre AS sucursal_nombre
+      FROM clientes c
+      INNER JOIN ventas v ON v.id_cliente = c.id_cliente
+      INNER JOIN sucursales s ON s.id_sucursal = v.id_sucursal
+      WHERE v.id_venta = $1
+      `,
+      [idVenta]
+    );
+
+    if (contextoResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(400).json({ ok: false, mensaje: 'Contexto de venta no encontrado' });
+      return;
+    }
+
+    const terceroNombre = formatearNombreCompleto(
+      contextoResult.rows[0].cliente_nombre,
+      contextoResult.rows[0].cliente_apellido
+    );
+    const sucursalNombre = contextoResult.rows[0].sucursal_nombre ?? null;
 
     await client.query(
       'UPDATE ventas SET estado = $1 WHERE id_venta = $2',
@@ -374,8 +547,16 @@ export const cancelarVenta = async (
         return;
       }
 
-      const saldoAnterior = inventarioResult.rows[0].cantidad;
-      const saldoActual = saldoAnterior + item.cantidad;
+      const saldoAnterior = toNullableNumber(inventarioResult.rows[0].cantidad);
+      const cantidadEntrada = toNullableNumber(item.cantidad);
+
+      if (saldoAnterior === null || cantidadEntrada === null) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ ok: false, mensaje: 'Error al normalizar cantidades de venta' });
+        return;
+      }
+
+      const saldoActual = saldoAnterior + cantidadEntrada;
 
       await client.query(
         'UPDATE inventario SET cantidad = $1 WHERE id_inventario = $2',
@@ -391,16 +572,24 @@ export const cancelarVenta = async (
           saldo_anterior,
           saldo_actual,
           motivo,
-          id_usuario
+          id_usuario,
+          referencia_tipo,
+          referencia_id,
+          tercero_tipo,
+          tercero_nombre,
+          sucursal_nombre
         )
-        VALUES ($1, 'entrada', $2, $3, $4, 'ajuste', $5)
+        VALUES ($1, 'entrada', $2, $3, $4, 'ajuste', $5, 'venta', $6, 'Cliente', $7, $8)
         `,
         [
           inventarioResult.rows[0].id_inventario,
-          item.cantidad,
+          cantidadEntrada,
           saldoAnterior,
           saldoActual,
           req.usuario.id_usuario,
+          idVenta,
+          terceroNombre,
+          sucursalNombre,
         ]
       );
     }

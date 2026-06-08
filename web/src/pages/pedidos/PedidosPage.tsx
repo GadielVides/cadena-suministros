@@ -6,12 +6,16 @@ import { DataTable, Column } from '../../components/ui/DataTable'
 import { GlassModal } from '../../components/ui/GlassModal'
 import { GlassButton } from '../../components/ui/GlassButton'
 import api from '../../api/axios'
+import { toNullableNumber } from '../../utils/number'
 
 interface Pedido {
   id_pedido: number
   id_venta: number
   id_cliente: number
   direccion_entrega: string
+  latitud: number | null
+  longitud: number | null
+  lugar_legible: string | null
   fecha_estimada: string | null
   estado: 'pendiente' | 'en_camino' | 'entregado' | 'fallido' | string
   cliente_nombre: string
@@ -28,12 +32,19 @@ export function PedidosPage() {
 
   const { data: pedidos = [], isLoading, error } = useQuery<Pedido[]>({
     queryKey: ['pedidos'],
-    queryFn: async () => { const { data } = await api.get('/pedidos'); return data.data ?? [] },
+    queryFn: async () => {
+      const { data } = await api.get('/pedidos')
+      return data.data ?? []
+    },
   })
 
   const updateEstado = useMutation({
     mutationFn: ({ id, value }: { id: number; value: string }) => api.put(`/pedidos/${id}/estado`, { estado: value }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['pedidos'] }); setEditing(null); setApiError('') },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['pedidos'] })
+      setEditing(null)
+      setApiError('')
+    },
     onError: (e: unknown) => setApiError((e as { response?: { data?: { mensaje?: string } } })?.response?.data?.mensaje ?? 'Error al actualizar estado'),
   })
 
@@ -51,20 +62,41 @@ export function PedidosPage() {
     { key: 'id_pedido', label: 'ID', className: 'w-16 text-white/40' },
     { key: 'cliente_nombre', label: 'Cliente', render: (r) => (
       <div className="flex items-center gap-2">
-        <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#6A11CB]/30 to-[#2575FC]/30 flex items-center justify-center">
+        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-[#6A11CB]/30 to-[#2575FC]/30">
           <PackageCheck size={13} strokeWidth={1.5} className="text-[#A29BFE]" />
         </div>
         <span className="font-medium text-white">{r.cliente_nombre} {r.cliente_apellido}</span>
       </div>
     )},
     { key: 'direccion_entrega', label: 'Direccion', render: (r) => <span className="text-white/70">{r.direccion_entrega}</span> },
+    { key: 'lugar_legible', label: 'Ubicacion', render: (r) => (
+      <div className="max-w-[280px]">
+        {(() => {
+          const lat = toNullableNumber(r.latitud)
+          const lon = toNullableNumber(r.longitud)
+
+          return (
+            <>
+        <p className="line-clamp-2 text-sm text-white/70">
+              {r.lugar_legible ?? (lat !== null && lon !== null ? `${lat.toFixed(6)}, ${lon.toFixed(6)}` : 'Sin coordenadas')}
+        </p>
+              {lat !== null && lon !== null && (
+          <p className="mt-0.5 text-[11px] text-white/35">
+                  {lat.toFixed(6)}, {lon.toFixed(6)}
+          </p>
+              )}
+            </>
+          )
+        })()}
+      </div>
+    )},
     { key: 'fecha_estimada', label: 'Fecha estimada', render: (r) => <span className="text-white/60">{r.fecha_estimada ? new Date(r.fecha_estimada).toLocaleDateString() : '—'}</span> },
     { key: 'estado', label: 'Estado', render: (r) => badge(r.estado) },
   ]
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex items-center justify-between">
         <PageTitle title="Pedidos" subtitle="Gestion de pedidos" />
       </div>
 
@@ -81,7 +113,7 @@ export function PedidosPage() {
         )}
       />
 
-      <GlassModal open={!!editing} onClose={() => setEditing(null)} title={`Estado pedido #${editing?.id_pedido ?? ''}`}>
+      <GlassModal open={!!editing} onClose={() => setEditing(null)} title="Cambiar estado del pedido">
         <div className="space-y-4">
           <div>
             <label className="text-white/70 text-sm font-medium block mb-1.5">Estado *</label>
@@ -89,7 +121,7 @@ export function PedidosPage() {
               {ESTADOS.map((e) => <option key={e} value={e}>{e}</option>)}
             </select>
           </div>
-          {apiError && <p className="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">{apiError}</p>}
+          {apiError && <p className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm text-red-400">{apiError}</p>}
           <div className="flex gap-3">
             <GlassButton variant="glass" className="flex-1" onClick={() => setEditing(null)}>Cancelar</GlassButton>
             <GlassButton variant="primary" className="flex-1" loading={updateEstado.isPending} onClick={() => editing && updateEstado.mutate({ id: editing.id_pedido, value: estado })}>

@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
+import { codigoProveedor } from '../utils/nomenclatura';
 
 interface ProveedorRow {
   id_proveedor: number;
@@ -9,6 +10,7 @@ interface ProveedorRow {
   email: string | null;
   direccion: string | null;
   activo: boolean;
+  codigo?: string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -36,7 +38,7 @@ export const listarProveedores = async (
       `
     );
 
-    res.json({ ok: true, data: rows });
+    res.json({ ok: true, data: rows.map((row) => ({ ...row, codigo: codigoProveedor(row.id_proveedor) })) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar proveedores' });
   }
@@ -68,7 +70,7 @@ export const obtenerProveedor = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoProveedor(rows[0].id_proveedor) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al obtener proveedor' });
   }
@@ -101,7 +103,7 @@ export const crearProveedor = async (
       [nombre, contacto ?? null, telefono ?? null, email ?? null, direccion ?? null]
     );
 
-    res.status(201).json({ ok: true, data: rows[0] });
+    res.status(201).json({ ok: true, data: { ...rows[0], codigo: codigoProveedor(rows[0].id_proveedor) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al crear proveedor' });
   }
@@ -146,7 +148,7 @@ export const actualizarProveedor = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoProveedor(rows[0].id_proveedor) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar proveedor' });
   }
@@ -179,7 +181,7 @@ export const eliminarProveedor = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoProveedor(rows[0].id_proveedor) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al eliminar proveedor' });
   }

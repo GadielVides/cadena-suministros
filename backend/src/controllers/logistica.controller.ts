@@ -1,5 +1,7 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
+import { toNullableNumber } from '../utils/number.utils';
+import { codigoLogistica, codigoVehiculo } from '../utils/nomenclatura';
 
 interface LogisticaRow {
   id_logistica: number;
@@ -7,7 +9,7 @@ interface LogisticaRow {
   id_repartidor: number;
   id_admin: number;
   id_vehiculo: number;
-  id_entrega?: number | null;
+  id_entrega: number | null;
   estado: string;
   fecha_creacion: Date;
   repartidor_nombre?: string;
@@ -15,6 +17,10 @@ interface LogisticaRow {
   vehiculo_placa?: string;
   pedido_direccion?: string;
   pedido_estado?: string;
+  pedido_codigo?: string;
+  repartidor_codigo?: string;
+  vehiculo_codigo?: string;
+  codigo?: string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -28,6 +34,18 @@ const parseId = (value: string | string[] | undefined): number | null => {
   return Number.isNaN(parsed) ? null : parsed;
 };
 
+const normalizeLogisticaRow = (row: LogisticaRow): LogisticaRow => ({
+  ...row,
+  id_logistica: toNullableNumber(row.id_logistica) ?? row.id_logistica,
+  id_pedido: toNullableNumber(row.id_pedido) ?? row.id_pedido,
+  id_repartidor: toNullableNumber(row.id_repartidor) ?? row.id_repartidor,
+  id_admin: toNullableNumber(row.id_admin) ?? row.id_admin,
+  id_vehiculo: toNullableNumber(row.id_vehiculo) ?? row.id_vehiculo,
+  id_entrega: toNullableNumber(row.id_entrega),
+  codigo: codigoLogistica(row.id_logistica),
+  vehiculo_codigo: codigoVehiculo(row.id_vehiculo),
+});
+
 export const listarLogistica = async (
   _req: Request,
   res: Response
@@ -39,9 +57,11 @@ export const listarLogistica = async (
              l.estado, l.fecha_creacion,
              e.id_entrega AS id_entrega,
              u.nombre AS repartidor_nombre, u.apellido AS repartidor_apellido,
+             u.codigo AS repartidor_codigo,
              v.placa AS vehiculo_placa,
              p.direccion_entrega AS pedido_direccion,
-             p.estado AS pedido_estado
+             p.estado AS pedido_estado,
+             p.codigo AS pedido_codigo
       FROM logistica l
       INNER JOIN usuarios u ON u.id_usuario = l.id_repartidor
       INNER JOIN vehiculos v ON v.id_vehiculo = l.id_vehiculo
@@ -51,7 +71,7 @@ export const listarLogistica = async (
       `
     );
 
-    res.json({ ok: true, data: rows });
+    res.json({ ok: true, data: rows.map(normalizeLogisticaRow) });
   } catch (error) {
     console.error('Error al listar logistica', error);
     res.status(500).json({ ok: false, mensaje: 'Error al listar logistica' });
@@ -76,9 +96,11 @@ export const obtenerLogistica = async (
              l.estado, l.fecha_creacion,
              e.id_entrega AS id_entrega,
              u.nombre AS repartidor_nombre, u.apellido AS repartidor_apellido,
+             u.codigo AS repartidor_codigo,
              v.placa AS vehiculo_placa,
              p.direccion_entrega AS pedido_direccion,
-             p.estado AS pedido_estado
+             p.estado AS pedido_estado,
+             p.codigo AS pedido_codigo
       FROM logistica l
       INNER JOIN usuarios u ON u.id_usuario = l.id_repartidor
       INNER JOIN vehiculos v ON v.id_vehiculo = l.id_vehiculo
@@ -94,7 +116,7 @@ export const obtenerLogistica = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: normalizeLogisticaRow(rows[0]) });
   } catch (error) {
     console.error('Error al obtener logistica', error);
     res.status(500).json({ ok: false, mensaje: 'Error al obtener logistica' });
@@ -175,10 +197,10 @@ export const crearLogistica = async (
 
     res.status(201).json({
       ok: true,
-      data: {
+      data: normalizeLogisticaRow({
         ...logistica,
         id_entrega: entregaResult.rows[0]?.id_entrega ?? null,
-      },
+      }),
     });
   } catch (error) {
     console.error('Error al crear logistica', error);
@@ -222,7 +244,7 @@ export const actualizarEstadoLogistica = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: normalizeLogisticaRow(rows[0]) });
   } catch (error) {
     console.error('Error al actualizar logistica', error);
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar logistica' });
@@ -261,7 +283,7 @@ export const listarLogisticaPorRepartidor = async (
       [idRepartidor]
     );
 
-    res.json({ ok: true, data: rows });
+    res.json({ ok: true, data: rows.map(normalizeLogisticaRow) });
   } catch (error) {
     console.error('Error al listar logistica por repartidor', error);
     res.status(500).json({ ok: false, mensaje: 'Error al listar logistica' });

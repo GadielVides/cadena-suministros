@@ -7,7 +7,9 @@ import { AuroraBg } from '../../components/ui/AuroraBg'
 import { GlassCard } from '../../components/ui/GlassCard'
 import { GlassButton } from '../../components/ui/GlassButton'
 import { GlassModal } from '../../components/ui/GlassModal'
+import { AddressAutocomplete } from '../../components/ui/AddressAutocomplete'
 import { useAuthStore } from '../../store/auth.store'
+import type { NominatimResult } from '../../services/nominatim.service'
 import api from '../../api/axios'
 
 interface Producto {
@@ -27,13 +29,16 @@ export function POSPage() {
   const [search, setSearch] = useState('')
   const [cart, setCart] = useState<CartItem[]>([])
   const [checkoutOpen, setCheckoutOpen] = useState(false)
-  const [result, setResult] = useState<{ id_venta: number; total: number } | null>(null)
+  const [result, setResult] = useState<{ documento: string; total: number } | null>(null)
   const [clienteSearch, setClienteSearch] = useState('')
   const [error, setError] = useState('')
   const [checkout, setCheckout] = useState({
     id_cliente: '',
     id_bodega: '',
     direccion_entrega: '',
+    latitud: null as number | null,
+    longitud: null as number | null,
+    lugar_legible: null as string | null,
     id_sucursal: usuario?.id_sucursal ? String(usuario.id_sucursal) : '',
   })
 
@@ -70,13 +75,19 @@ export function POSPage() {
         id_sucursal: Number(checkout.id_sucursal),
         id_bodega: Number(checkout.id_bodega),
         direccion_entrega: checkout.direccion_entrega,
+        latitud: checkout.latitud,
+        longitud: checkout.longitud,
+        lugar_legible: checkout.lugar_legible,
         detalle,
       }
       return api.post('/ventas', payload)
     },
     onSuccess: (res) => {
       const venta = res.data?.data
-      setResult({ id_venta: venta?.id_venta ?? 0, total: Number(venta?.total ?? total) })
+      setResult({
+        documento: venta?.numero_control ?? venta?.codigo_generacion ?? 'Sin documento',
+        total: Number(venta?.total ?? total),
+      })
       setCheckoutOpen(false)
       qc.invalidateQueries({ queryKey: ['ventas'] })
       qc.invalidateQueries({ queryKey: ['inventario'] })
@@ -122,6 +133,9 @@ export function POSPage() {
       id_cliente: '',
       id_bodega: '',
       direccion_entrega: '',
+      latitud: null,
+      longitud: null,
+      lugar_legible: null,
       id_sucursal: usuario?.id_sucursal ? String(usuario.id_sucursal) : '',
     })
     setClienteSearch('')
@@ -217,7 +231,7 @@ export function POSPage() {
             <div>
               <label className="text-white/70 text-sm font-medium block mb-1.5">Sucursal *</label>
               {usuario?.id_sucursal ? (
-                <input value={sucursales.find((s) => s.id_sucursal === usuario.id_sucursal)?.nombre ?? `Sucursal #${usuario.id_sucursal}`} disabled className="w-full glass-btn text-white/70 px-3 py-2.5 text-sm outline-none" />
+                <input value={sucursales.find((s) => s.id_sucursal === usuario.id_sucursal)?.nombre ?? 'Sucursal asignada'} disabled className="w-full glass-btn text-white/70 px-3 py-2.5 text-sm outline-none" />
               ) : (
                 <select value={checkout.id_sucursal} onChange={(e) => setCheckout((s) => ({ ...s, id_sucursal: e.target.value }))} className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
                   <option value="">Selecciona sucursal</option>
@@ -226,10 +240,26 @@ export function POSPage() {
               )}
             </div>
           </div>
-          <div>
-            <label className="text-white/70 text-sm font-medium block mb-1.5">Direccion de entrega *</label>
-            <input value={checkout.direccion_entrega} onChange={(e) => setCheckout((s) => ({ ...s, direccion_entrega: e.target.value }))} className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none" />
-          </div>
+          <AddressAutocomplete
+            label="Dirección de entrega"
+            required
+            value={checkout.direccion_entrega}
+            onChange={(value) => setCheckout((s) => ({
+              ...s,
+              direccion_entrega: value,
+              latitud: null,
+              longitud: null,
+              lugar_legible: null,
+            }))}
+            placeholder="Buscar dirección..."
+            onSelect={(result: NominatimResult) => setCheckout((s) => ({
+              ...s,
+              direccion_entrega: result.display_name,
+              latitud: Number(result.lat),
+              longitud: Number(result.lon),
+              lugar_legible: result.display_name,
+            }))}
+          />
           {error && <p className="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">{error}</p>}
           <div className="flex gap-3">
             <GlassButton variant="glass" className="flex-1" onClick={() => setCheckoutOpen(false)}>Cancelar</GlassButton>
@@ -240,7 +270,7 @@ export function POSPage() {
 
       <GlassModal open={!!result} onClose={() => setResult(null)} title="Venta registrada">
         <div className="space-y-4">
-          <p className="text-white/70 text-sm">ID Venta: <span className="text-white font-semibold">#{result?.id_venta}</span></p>
+          <p className="text-white/70 text-sm">Documento de venta: <span className="text-white font-semibold">{result?.documento}</span></p>
           <p className="text-white/70 text-sm">Total: <span className="text-white font-semibold">${Number(result?.total ?? 0).toFixed(2)}</span></p>
           <GlassButton variant="primary" className="w-full" onClick={resetNuevaVenta}>Nueva Venta</GlassButton>
         </div>

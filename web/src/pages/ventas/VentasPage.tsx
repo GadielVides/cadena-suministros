@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, CheckCircle2, XCircle, Receipt, Trash2 } from 'lucide-react'
+import { Plus, CheckCircle2, XCircle, Receipt, Trash2, Eye } from 'lucide-react'
 import { PageTitle } from '../../components/ui/PageTitle'
 import { GlassButton } from '../../components/ui/GlassButton'
 import { GlassModal } from '../../components/ui/GlassModal'
+import { AddressAutocomplete } from '../../components/ui/AddressAutocomplete'
 import { ConfirmModal } from '../../components/ui/ConfirmModal'
 import { DataTable, Column } from '../../components/ui/DataTable'
+import type { NominatimResult } from '../../services/nominatim.service'
 import api from '../../api/axios'
 
 interface Venta {
@@ -14,6 +16,9 @@ interface Venta {
   fecha: string
   total: number
   estado: 'pendiente' | 'completada' | 'cancelada' | string
+  codigo_generacion: string | null
+  numero_control: string | null
+  sello_recepcion: string | null
   cliente_nombre: string
   cliente_apellido: string
 }
@@ -23,6 +28,19 @@ interface Bodega { id_bodega: number; nombre: string }
 interface Sucursal { id_sucursal: number; nombre: string }
 interface Producto { id_producto: number; nombre: string; precio_venta: number; precio_costo: number }
 interface Inventario { id_bodega: number; id_producto: number; cantidad: number; producto_nombre: string; bodega_nombre: string }
+
+interface VentaDetalle extends Venta {
+  detalle: Array<{
+    id_detalle: number
+    id_venta: number
+    id_producto: number
+    cantidad: number
+    precio_unitario: number
+    costo_unitario: number
+    subtotal: number
+    producto_nombre: string
+  }>
+}
 
 interface ItemForm {
   id_producto: string
@@ -36,12 +54,24 @@ interface VentaForm {
   id_sucursal: string
   id_bodega: string
   direccion_entrega: string
+  latitud: number | null
+  longitud: number | null
+  lugar_legible: string | null
   detalle: ItemForm[]
 }
 
 const LIMIT = 10
 const EMPTY_ITEM: ItemForm = { id_producto: '', cantidad: '1', precio_unitario: '0', costo_unitario: '0' }
-const EMPTY_FORM: VentaForm = { id_cliente: '', id_sucursal: '', id_bodega: '', direccion_entrega: '', detalle: [{ ...EMPTY_ITEM }] }
+const EMPTY_FORM: VentaForm = {
+  id_cliente: '',
+  id_sucursal: '',
+  id_bodega: '',
+  direccion_entrega: '',
+  latitud: null,
+  longitud: null,
+  lugar_legible: null,
+  detalle: [{ ...EMPTY_ITEM }],
+}
 
 export function VentasPage() {
   const qc = useQueryClient()
@@ -49,6 +79,7 @@ export function VentasPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [completeTarget, setCompleteTarget] = useState<Venta | null>(null)
   const [cancelTarget, setCancelTarget] = useState<Venta | null>(null)
+  const [detailId, setDetailId] = useState<number | null>(null)
   const [cancelBodegaId, setCancelBodegaId] = useState('')
   const [form, setForm] = useState<VentaForm>(EMPTY_FORM)
   const [apiError, setApiError] = useState('')
@@ -58,6 +89,16 @@ export function VentasPage() {
     queryFn: async () => {
       const { data } = await api.get(`/ventas?pagina=${page}&limite=${LIMIT}`)
       return { data: data.data ?? [], total: data.total ?? 0 }
+    },
+  })
+
+  const { data: ventaDetalle, isLoading: loadingDetalle } = useQuery<VentaDetalle | null>({
+    queryKey: ['venta-detalle', detailId],
+    enabled: detailId !== null,
+    queryFn: async () => {
+      if (!detailId) return null
+      const { data } = await api.get(`/ventas/${detailId}`)
+      return data.data ?? null
     },
   })
 
@@ -102,6 +143,9 @@ export function VentasPage() {
       id_sucursal: Number(f.id_sucursal),
       id_bodega: Number(f.id_bodega),
       direccion_entrega: f.direccion_entrega,
+      latitud: f.latitud,
+      longitud: f.longitud,
+      lugar_legible: f.lugar_legible,
       detalle: f.detalle.map((d) => ({
         id_producto: Number(d.id_producto),
         cantidad: Number(d.cantidad),
@@ -125,8 +169,9 @@ export function VentasPage() {
     for (const d of f.detalle) {
       const idProducto = Number(d.id_producto)
       const qty = Number(d.cantidad)
+      const producto = productos.find((p) => p.id_producto === idProducto)
       const inv = inventario.find((i) => i.id_bodega === bodegaId && i.id_producto === idProducto)
-      if (!inv) return `No hay inventario para producto #${idProducto} en esa bodega`
+      if (!inv) return `No hay inventario para ${producto?.nombre ?? 'ese producto'} en esa bodega`
       if (inv.cantidad < qty) return `Stock insuficiente para ${inv.producto_nombre} (disp: ${inv.cantidad})`
     }
     return null
@@ -138,7 +183,7 @@ export function VentasPage() {
     create.mutate(form)
   }
 
-  const setMain = (k: keyof Omit<VentaForm, 'detalle'>) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+  const setMain = (k: 'id_cliente' | 'id_sucursal' | 'id_bodega' | 'direccion_entrega') => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }))
   const setItem = (idx: number, key: keyof ItemForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const value = e.target.value
@@ -172,7 +217,12 @@ export function VentasPage() {
   )
 
   const columns: Column<Venta>[] = [
-    { key: 'id_venta', label: 'ID', className: 'w-16 text-white/40' },
+    { key: 'fecha', label: 'Fecha', render: (r) => <span className="text-white/70">{new Date(r.fecha).toLocaleString()}</span> },
+    {
+      key: 'numero_control',
+      label: 'Número de documento',
+      render: (r) => <span className="font-mono text-[#A29BFE]">{r.numero_control ?? r.codigo_generacion ?? '—'}</span>,
+    },
     { key: 'cliente_nombre', label: 'Cliente', render: (r) => (
       <div className="flex items-center gap-2">
         <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#6A11CB]/30 to-[#2575FC]/30 flex items-center justify-center">
@@ -181,7 +231,6 @@ export function VentasPage() {
         <span className="font-medium text-white">{r.cliente_nombre} {r.cliente_apellido}</span>
       </div>
     )},
-    { key: 'fecha', label: 'Fecha', render: (r) => <span className="text-white/70">{new Date(r.fecha).toLocaleString()}</span> },
     { key: 'total', label: 'Total', render: (r) => <span className="font-medium text-white">${Number(r.total).toFixed(2)}</span> },
     { key: 'estado', label: 'Estado', render: (r) => estadoBadge(r.estado) },
   ]
@@ -203,6 +252,9 @@ export function VentasPage() {
         keyExtractor={(r) => r.id_venta}
         actions={(r) => (
           <div className="flex items-center justify-end gap-2">
+            <button onClick={() => setDetailId(r.id_venta)} className="glass-btn p-1.5 text-[#A29BFE]" title="Ver detalle">
+              <Eye size={14} strokeWidth={1.5} />
+            </button>
             {r.estado === 'pendiente' && (
               <button onClick={() => setCompleteTarget(r)} className="glass-btn p-1.5 text-green-400 border-green-500/20 hover:bg-green-500/10" title="Completar">
                 <CheckCircle2 size={14} strokeWidth={1.5} />
@@ -224,6 +276,51 @@ export function VentasPage() {
           <GlassButton variant="glass" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>Siguiente</GlassButton>
         </div>
       </div>
+
+      <GlassModal open={detailId !== null} onClose={() => setDetailId(null)} title="Detalle de venta" maxWidth="max-w-3xl">
+        {loadingDetalle || !ventaDetalle ? (
+          <p className="text-white/60 text-sm">Cargando detalle...</p>
+        ) : (
+          <div className="space-y-4 text-sm">
+            <div className="grid grid-cols-2 gap-3">
+              <p className="text-white/70">Cliente: <span className="text-white">{ventaDetalle.cliente_nombre} {ventaDetalle.cliente_apellido}</span></p>
+              <p className="text-white/70">Estado: <span className="text-white">{ventaDetalle.estado}</span></p>
+              <p className="text-white/70">Fecha: <span className="text-white">{new Date(ventaDetalle.fecha).toLocaleString()}</span></p>
+              <p className="text-white/70">Total: <span className="text-white font-semibold">${Number(ventaDetalle.total).toFixed(2)}</span></p>
+            </div>
+            {(ventaDetalle.codigo_generacion || ventaDetalle.numero_control || ventaDetalle.sello_recepcion) && (
+              <div className="glass-card !p-4">
+                <p className="mb-3 text-white font-medium">DTE</p>
+                <div className="space-y-2">
+                  <p className="text-white/70">Código de generación: <span className="text-white">{ventaDetalle.codigo_generacion ?? '—'}</span></p>
+                  <p className="text-white/70">Número de control: <span className="text-white">{ventaDetalle.numero_control ?? '—'}</span></p>
+                  <p className="text-white/70">Sello de recepción: <span className="text-white break-all">{ventaDetalle.sello_recepcion ?? '—'}</span></p>
+                </div>
+              </div>
+            )}
+            <div className="glass-card !p-0 overflow-hidden">
+              <table className="w-full text-sm">
+                <thead><tr className="border-b border-white/10 text-white/60">
+                  <th className="text-left px-3 py-2">Producto</th>
+                  <th className="text-left px-3 py-2">Cantidad</th>
+                  <th className="text-left px-3 py-2">P. Unitario</th>
+                  <th className="text-left px-3 py-2">Subtotal</th>
+                </tr></thead>
+                <tbody>
+                  {ventaDetalle.detalle.map((d) => (
+                    <tr key={d.id_detalle} className="border-b border-white/5 text-white/80">
+                      <td className="px-3 py-2">{d.producto_nombre}</td>
+                      <td className="px-3 py-2">{d.cantidad}</td>
+                      <td className="px-3 py-2">${Number(d.precio_unitario).toFixed(2)}</td>
+                      <td className="px-3 py-2">${Number(d.subtotal).toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </GlassModal>
 
       <GlassModal open={createOpen} onClose={() => setCreateOpen(false)} title="Nueva venta" maxWidth="max-w-4xl">
         <form onSubmit={(e) => { e.preventDefault(); submitCreate() }} className="space-y-4">
@@ -252,8 +349,26 @@ export function VentasPage() {
               </select>
             </div>
             <div>
-              <label className="text-white/70 text-sm font-medium block mb-1.5">Direccion entrega *</label>
-              <input value={form.direccion_entrega} onChange={setMain('direccion_entrega')} required className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none" />
+              <AddressAutocomplete
+                label="Dirección entrega"
+                required
+                value={form.direccion_entrega}
+                onChange={(value) => setForm((f) => ({
+                  ...f,
+                  direccion_entrega: value,
+                  latitud: null,
+                  longitud: null,
+                  lugar_legible: null,
+                }))}
+                placeholder="Buscar dirección..."
+                onSelect={(result: NominatimResult) => setForm((f) => ({
+                  ...f,
+                  direccion_entrega: result.display_name,
+                  latitud: Number(result.lat),
+                  longitud: Number(result.lon),
+                  lugar_legible: result.display_name,
+                }))}
+              />
             </div>
           </div>
 
@@ -310,14 +425,14 @@ export function VentasPage() {
       <ConfirmModal
         open={!!completeTarget}
         title="Completar venta"
-        message={`¿Marcar venta #${completeTarget?.id_venta} como completada?`}
+        message="Marcar esta venta como completada?"
         confirmLabel="Completar"
         loading={completar.isPending}
         onConfirm={() => completeTarget && completar.mutate(completeTarget.id_venta)}
         onCancel={() => setCompleteTarget(null)}
       />
 
-      <GlassModal open={!!cancelTarget} onClose={() => setCancelTarget(null)} title={`Cancelar venta #${cancelTarget?.id_venta ?? ''}`}>
+      <GlassModal open={!!cancelTarget} onClose={() => setCancelTarget(null)} title="Cancelar venta">
         <div className="space-y-4">
           <p className="text-white/70 text-sm">Debes indicar la bodega para restaurar stock.</p>
           <div>

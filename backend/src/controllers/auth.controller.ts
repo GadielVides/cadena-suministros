@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt, { JwtPayload, SignOptions } from 'jsonwebtoken';
 import pool from '../db/pool';
+import { codigoUsuario } from '../utils/nomenclatura';
 
 interface UsuarioRow {
   id_usuario: number;
@@ -142,6 +143,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
         refresh_token,
         usuario: {
           id_usuario: usuario.id_usuario,
+          codigo: codigoUsuario(usuario.id_usuario),
           id_rol: usuario.id_rol,
           id_sucursal: usuario.id_sucursal,
           nombre: usuario.nombre,
@@ -334,6 +336,7 @@ export const me = async (req: Request, res: Response): Promise<void> => {
       data: {
         usuario: {
           id_usuario: usuario.id_usuario,
+          codigo: codigoUsuario(usuario.id_usuario),
           id_rol: usuario.id_rol,
           id_sucursal: usuario.id_sucursal,
           nombre: usuario.nombre,
