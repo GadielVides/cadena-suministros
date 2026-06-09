@@ -15,6 +15,8 @@ interface Cliente {
   email: string | null
   telefono: string | null
   direccion: string | null
+  agente_retencion: boolean
+  codigo?: string
 }
 
 interface ClienteForm {
@@ -23,9 +25,10 @@ interface ClienteForm {
   email: string
   telefono: string
   direccion: string
+  agente_retencion: boolean
 }
 
-const EMPTY: ClienteForm = { nombre: '', apellido: '', email: '', telefono: '', direccion: '' }
+const EMPTY: ClienteForm = { nombre: '', apellido: '', email: '', telefono: '', direccion: '', agente_retencion: false }
 
 export function ClientesPage() {
   const qc = useQueryClient()
@@ -47,6 +50,7 @@ export function ClientesPage() {
         email: f.email || null,
         telefono: f.telefono || null,
         direccion: f.direccion || null,
+        agente_retencion: f.agente_retencion,
       }
       return modal.editing ? api.put(`/clientes/${modal.editing.id_cliente}`, payload) : api.post('/clientes', payload)
     },
@@ -68,6 +72,7 @@ export function ClientesPage() {
       email: c.email ?? '',
       telefono: c.telefono ?? '',
       direccion: c.direccion ?? '',
+      agente_retencion: c.agente_retencion,
     })
     setApiError('')
     setModal({ open: true, editing: c })
@@ -77,8 +82,7 @@ export function ClientesPage() {
     setForm((f) => ({ ...f, [k]: e.target.value }))
 
   const columns: Column<Cliente>[] = [
-    { key: 'id_cliente', label: 'ID', className: 'w-16 text-white/40' },
-    { key: 'nombre', label: 'Cliente', render: (r) => (
+        { key: 'nombre', label: 'Cliente', render: (r) => (
       <div className="flex items-center gap-2">
         <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#12C2E9]/30 to-[#2575FC]/30 flex items-center justify-center">
           <UserCheck size={13} strokeWidth={1.5} className="text-[#A29BFE]" />
@@ -144,6 +148,15 @@ export function ClientesPage() {
             <label className="text-white/70 text-sm font-medium block mb-1.5">Direccion</label>
             <textarea value={form.direccion} onChange={set('direccion')} rows={2} className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none resize-none" />
           </div>
+          <label className="flex items-center gap-3 text-sm text-white/80">
+            <input
+              type="checkbox"
+              checked={form.agente_retencion}
+              onChange={(e) => setForm((f) => ({ ...f, agente_retencion: e.target.checked }))}
+              className="h-4 w-4 rounded border-white/20 bg-[#0F0C29] text-[#A29BFE] focus:ring-[#A29BFE]"
+            />
+            Agente de retención
+          </label>
           {apiError && <p className="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">{apiError}</p>}
           <div className="flex gap-3 pt-1">
             <GlassButton type="button" variant="glass" className="flex-1" onClick={closeModal}>Cancelar</GlassButton>

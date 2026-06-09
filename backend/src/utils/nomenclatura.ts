@@ -19,10 +19,28 @@ export const codigoKardex = (id: number): string => `KDX-${String(id).padStart(7
 
 export const generarCodigoGeneracion = (): string => randomUUID();
 
-export const generarNumeroControl = (id: number, idSucursal: number): string => {
+export type TipoDocumentoVenta = 'fcf' | 'ccf' | 'nce';
+
+const prefijoNumeroControl = (tipo: TipoDocumentoVenta): string => {
+  switch (tipo) {
+    case 'ccf':
+      return 'DTE-03';
+    case 'nce':
+      return 'DTE-05';
+    case 'fcf':
+    default:
+      return 'DTE-01';
+  }
+};
+
+export const generarNumeroControl = (
+  id: number,
+  idSucursal: number,
+  tipo: TipoDocumentoVenta = 'fcf'
+): string => {
   const sucursal = String(idSucursal).padStart(8, '0');
   const numero = String(id).padStart(15, '0');
-  return `DTE-01-S${sucursal}-N${numero}`;
+  return `${prefijoNumeroControl(tipo)}-S${sucursal}-N${numero}`;
 };
 
 export const generarSelloRecepcion = (
