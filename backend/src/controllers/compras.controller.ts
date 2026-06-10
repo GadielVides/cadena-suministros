@@ -12,6 +12,7 @@ interface CompraRow {
   total: number;
   estado: 'solicitado' | 'pendiente' | 'en_transito' | 'recibida' | 'anulada' | 'cancelada';
   tipo_compra: 'local' | 'importacion_aerea' | 'importacion_maritima';
+  tipo_documento?: 'fcf' | 'ccf' | null;
   condicion_pago?: 'contado' | 'credito';
   terminos_credito?: 'credito_30_dias' | 'credito_60_dias' | 'credito_90_dias' | null;
   codigo_generacion: string | null;
@@ -89,6 +90,11 @@ const normalizarTerminosCredito = (value?: string | null): CompraRow['terminos_c
   return null;
 };
 
+const normalizarTipoDocumentoCompra = (value?: string | null): 'fcf' | 'ccf' => {
+  if (value === 'ccf') return 'ccf';
+  return 'fcf';
+};
+
 const inferirTipoImportacion = (
   numeroImportacion: string
 ): 'importacion_aerea' | 'importacion_maritima' | null => {
@@ -152,6 +158,7 @@ const obtenerSiguienteCorrelativoImportacion = async (
 const normalizeCompraRow = (row: CompraRow): CompraRow => ({
   ...row,
   estado: normalizarEstadoCompra(row.estado),
+  tipo_documento: normalizarTipoDocumentoCompra(row.tipo_documento ?? null),
   condicion_pago: normalizarCondicionPago(row.condicion_pago ?? null),
   terminos_credito: normalizarTerminosCredito(row.terminos_credito ?? null),
   codigo_generacion: row.codigo_generacion ?? null,
@@ -165,7 +172,7 @@ const seleccionarCamposCompra = (conExtras: boolean): string => {
   if (conExtras) {
     return `
       c.id_compra, c.id_proveedor, c.id_usuario, c.id_bodega, c.fecha, c.total, c.estado,
-      c.tipo_compra, c.condicion_pago, c.terminos_credito, c.codigo_generacion, c.numero_control, c.sello_recepcion,
+      c.tipo_compra, c.tipo_documento, c.condicion_pago, c.terminos_credito, c.codigo_generacion, c.numero_control, c.sello_recepcion,
       c.numero_importacion, c.numero_factura
     `;
   }
@@ -173,6 +180,7 @@ const seleccionarCamposCompra = (conExtras: boolean): string => {
   return `
       c.id_compra, c.id_proveedor, c.id_usuario, c.id_bodega, c.fecha, c.total, c.estado,
       c.tipo_compra,
+      NULL::text AS tipo_documento,
       NULL::text AS condicion_pago,
       NULL::text AS terminos_credito,
       c.codigo_generacion, c.numero_control, c.sello_recepcion,
@@ -373,11 +381,12 @@ export const crearCompra = async (
     return;
   }
 
-  const { id_proveedor, fecha, detalle, id_bodega, tipo_compra, numero_importacion, codigo_generacion, numero_control, sello_recepcion, numero_factura, estado, condicion_pago, terminos_credito } = req.body as {
+  const { id_proveedor, fecha, detalle, id_bodega, tipo_compra, tipo_documento, numero_importacion, codigo_generacion, numero_control, sello_recepcion, numero_factura, estado, condicion_pago, terminos_credito } = req.body as {
     id_proveedor?: number;
     fecha?: string;
     id_bodega?: number | null;
     tipo_compra?: 'local' | 'importacion_aerea' | 'importacion_maritima' | 'importacion';
+    tipo_documento?: 'fcf' | 'ccf';
     numero_importacion?: string | null;
     estado?: CompraRow['estado'];
     condicion_pago?: CompraRow['condicion_pago'];
@@ -400,6 +409,7 @@ export const crearCompra = async (
 
   const tipoCompraSolicitado = tipo_compra ?? 'local';
   const numeroImportacionIngresado = numero_importacion?.trim() ?? '';
+  const tipoDocumentoCompra = normalizarTipoDocumentoCompra(tipo_documento ?? null);
   const tipoCompraImportacion: CompraRow['tipo_compra'] | null = tipoCompraSolicitado === 'local'
     ? null
     : (tipoCompraSolicitado === 'importacion_maritima' ? 'importacion_maritima' : 'importacion_aerea');
@@ -471,6 +481,7 @@ export const crearCompra = async (
              total,
              estado,
              tipo_compra,
+             tipo_documento,
              condicion_pago,
              terminos_credito,
              codigo_generacion,
@@ -479,9 +490,9 @@ export const crearCompra = async (
              numero_importacion,
              numero_factura
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
            RETURNING id_compra, id_proveedor, id_usuario, fecha, total, estado,
-                     id_bodega, tipo_compra, condicion_pago, terminos_credito, codigo_generacion, numero_control, sello_recepcion,
+                     id_bodega, tipo_compra, tipo_documento, condicion_pago, terminos_credito, codigo_generacion, numero_control, sello_recepcion,
                      numero_importacion, numero_factura`
         : `INSERT INTO compras (
              id_proveedor,
@@ -491,15 +502,16 @@ export const crearCompra = async (
              total,
              estado,
              tipo_compra,
+             tipo_documento,
              codigo_generacion,
              numero_control,
              sello_recepcion,
              numero_importacion,
              numero_factura
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
            RETURNING id_compra, id_proveedor, id_usuario, fecha, total, estado,
-                     id_bodega, tipo_compra, NULL::text AS condicion_pago, NULL::text AS terminos_credito, codigo_generacion, numero_control, sello_recepcion,
+                     id_bodega, tipo_compra, tipo_documento, NULL::text AS condicion_pago, NULL::text AS terminos_credito, codigo_generacion, numero_control, sello_recepcion,
                      numero_importacion, numero_factura`
       }
       `,
@@ -512,6 +524,7 @@ export const crearCompra = async (
             total,
             estadoCompra,
             tipoCompra,
+            tipoDocumentoCompra,
             condicionPago,
             terminosCredito,
             codigo_generacion ?? null,
@@ -528,6 +541,7 @@ export const crearCompra = async (
             total,
             estadoCompra,
             tipoCompra,
+            tipoDocumentoCompra,
             codigo_generacion ?? null,
             numero_control ?? null,
             sello_recepcion ?? null,
@@ -620,6 +634,7 @@ export const actualizarCompra = async (
     detalle,
     id_bodega,
     tipo_compra,
+    tipo_documento,
     numero_importacion,
     codigo_generacion,
     numero_control,
@@ -633,6 +648,7 @@ export const actualizarCompra = async (
     fecha?: string;
     id_bodega?: number | null;
     tipo_compra?: 'local' | 'importacion_aerea' | 'importacion_maritima' | 'importacion';
+    tipo_documento?: 'fcf' | 'ccf';
     numero_importacion?: string | null;
     estado?: CompraRow['estado'];
     condicion_pago?: CompraRow['condicion_pago'];
@@ -660,6 +676,7 @@ export const actualizarCompra = async (
 
   const tipoCompraSolicitado = tipo_compra ?? 'local';
   const numeroImportacionIngresado = numero_importacion?.trim() ?? '';
+  const tipoDocumentoCompra = normalizarTipoDocumentoCompra(tipo_documento ?? null);
   const tipoCompraImportacion: CompraRow['tipo_compra'] | null = tipoCompraSolicitado === 'local'
     ? null
     : (tipoCompraSolicitado === 'importacion_maritima' ? 'importacion_maritima' : 'importacion_aerea');
@@ -754,16 +771,17 @@ export const actualizarCompra = async (
                total = $5,
                estado = $6,
                tipo_compra = $7,
-               condicion_pago = $8,
-               terminos_credito = $9,
-               codigo_generacion = $10,
-               numero_control = $11,
-               sello_recepcion = $12,
-               numero_importacion = $13,
-               numero_factura = $14
-           WHERE id_compra = $15
+               tipo_documento = $8,
+               condicion_pago = $9,
+               terminos_credito = $10,
+               codigo_generacion = $11,
+               numero_control = $12,
+               sello_recepcion = $13,
+               numero_importacion = $14,
+               numero_factura = $15
+           WHERE id_compra = $16
            RETURNING id_compra, id_proveedor, id_usuario, fecha, total, estado,
-                     id_bodega, tipo_compra, condicion_pago, terminos_credito, codigo_generacion, numero_control, sello_recepcion,
+                     id_bodega, tipo_compra, tipo_documento, condicion_pago, terminos_credito, codigo_generacion, numero_control, sello_recepcion,
                      numero_importacion, numero_factura`
         : `UPDATE compras
            SET id_proveedor = $1,
@@ -773,14 +791,15 @@ export const actualizarCompra = async (
                total = $5,
                estado = $6,
                tipo_compra = $7,
-               codigo_generacion = $8,
-               numero_control = $9,
-               sello_recepcion = $10,
-               numero_importacion = $11,
-               numero_factura = $12
-           WHERE id_compra = $13
+               tipo_documento = $8,
+               codigo_generacion = $9,
+               numero_control = $10,
+               sello_recepcion = $11,
+               numero_importacion = $12,
+               numero_factura = $13
+           WHERE id_compra = $14
            RETURNING id_compra, id_proveedor, id_usuario, fecha, total, estado,
-                     id_bodega, tipo_compra, NULL::text AS condicion_pago, NULL::text AS terminos_credito, codigo_generacion, numero_control, sello_recepcion,
+                     id_bodega, tipo_compra, tipo_documento, NULL::text AS condicion_pago, NULL::text AS terminos_credito, codigo_generacion, numero_control, sello_recepcion,
                      numero_importacion, numero_factura`
       }
       `,
@@ -793,6 +812,7 @@ export const actualizarCompra = async (
             total,
             estadoCompra,
             tipoCompra,
+            tipoDocumentoCompra,
             condicionPago,
             terminosCredito,
             codigo_generacion ?? null,
@@ -810,6 +830,7 @@ export const actualizarCompra = async (
             total,
             estadoCompra,
             tipoCompra,
+            tipoDocumentoCompra,
             codigo_generacion ?? null,
             numero_control ?? null,
             sello_recepcion ?? null,
@@ -831,7 +852,7 @@ export const actualizarCompra = async (
         SET numero_control = $1
         WHERE id_compra = $2
         RETURNING id_compra, id_proveedor, id_usuario, fecha, total, estado,
-                  id_bodega, tipo_compra, condicion_pago, terminos_credito, codigo_generacion, numero_control, sello_recepcion,
+                  id_bodega, tipo_compra, tipo_documento, condicion_pago, terminos_credito, codigo_generacion, numero_control, sello_recepcion,
                   numero_importacion, numero_factura
         `,
         [numeroDocumentoAuto, compra.id_compra]
@@ -980,7 +1001,7 @@ export const cancelarCompra = async (
       SET estado = 'anulada'
       WHERE id_compra = $1 AND estado NOT IN ('recibida', 'anulada', 'cancelada')
       RETURNING id_compra, id_proveedor, id_usuario, fecha, total, estado,
-                id_bodega, tipo_compra,
+                id_bodega, tipo_compra, tipo_documento,
                 ${tieneExtras ? 'condicion_pago, terminos_credito,' : 'NULL::text AS condicion_pago, NULL::text AS terminos_credito,'}
                 codigo_generacion, numero_control, sello_recepcion,
                 numero_importacion, numero_factura

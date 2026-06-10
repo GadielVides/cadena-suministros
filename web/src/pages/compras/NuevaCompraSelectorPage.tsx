@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+﻿import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Truck, Building2 } from 'lucide-react'
 import { PageTitle } from '../../components/ui/PageTitle'
 import { GlassButton } from '../../components/ui/GlassButton'
@@ -47,3 +47,4 @@ export function NuevaCompraSelectorPage() {
     </div>
   )
 }
+

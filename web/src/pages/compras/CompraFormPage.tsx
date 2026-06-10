@@ -8,6 +8,7 @@ import { GlassModal } from '../../components/ui/GlassModal'
 import api from '../../api/axios'
 
 type TipoCompra = 'local' | 'importacion_aerea' | 'importacion_maritima'
+type TipoDocumentoCompra = 'fcf' | 'ccf'
 type EstadoCompra = 'solicitado' | 'pendiente' | 'en_transito' | 'recibida' | 'anulada' | 'cancelada'
 type CondicionPago = 'contado' | 'credito'
 type TerminoCredito = 'credito_30_dias' | 'credito_60_dias' | 'credito_90_dias' | null
@@ -45,6 +46,7 @@ interface CompraDetalle {
   total: number
   estado: EstadoCompra
   tipo_compra: TipoCompra
+  tipo_documento: TipoDocumentoCompra
   condicion_pago: CondicionPago | null
   terminos_credito: TerminoCredito
   codigo_generacion: string | null
@@ -70,6 +72,7 @@ interface CompraForm {
   condicion_pago: CondicionPago
   terminos_credito: TerminoCredito
   tipo_compra: TipoCompra
+  tipo_documento: TipoDocumentoCompra
   numero_importacion: string
   codigo_generacion: string
   numero_control: string
@@ -88,6 +91,7 @@ const createEmptyForm = (tipo: TipoCompra = 'local'): CompraForm => ({
   condicion_pago: 'contado',
   terminos_credito: null,
   tipo_compra: tipo,
+  tipo_documento: 'fcf',
   numero_importacion: '',
   codigo_generacion: '',
   numero_control: '',
@@ -138,6 +142,10 @@ const getTipoCompraLabel = (tipo: TipoCompra) => {
   if (tipo === 'local') return 'Compra local'
   if (tipo === 'importacion_aerea') return 'Importación aérea'
   return 'Importación marítima'
+}
+
+const getTipoDocumentoLabel = (tipo: TipoDocumentoCompra) => {
+  return tipo === 'fcf' ? 'Factura Consumidor Final' : 'Crédito Fiscal'
 }
 
 const getCondicionPagoLabel = (condicion: CondicionPago) => (condicion === 'credito' ? 'Crédito' : 'Contado')
@@ -229,6 +237,7 @@ export function CompraFormPage() {
       id_bodega: compraEdit.id_bodega !== null ? String(compraEdit.id_bodega) : '',
       fecha: toInputDate(compraEdit.fecha),
       estado: compraEdit.estado,
+      tipo_documento: compraEdit.tipo_documento ?? 'fcf',
       condicion_pago: compraEdit.condicion_pago ?? 'contado',
       terminos_credito: compraEdit.terminos_credito ?? null,
       tipo_compra: compraEdit.tipo_compra,
@@ -398,6 +407,7 @@ export function CompraFormPage() {
     id_bodega: current.id_bodega ? Number(current.id_bodega) : null,
     fecha: current.fecha,
     estado: current.estado,
+    tipo_documento: current.tipo_documento,
     condicion_pago: current.condicion_pago,
     terminos_credito: current.condicion_pago === 'credito' ? current.terminos_credito : null,
     tipo_compra: current.tipo_compra,
@@ -563,7 +573,7 @@ export function CompraFormPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
             <div>
               <label className="text-white/70 text-sm font-medium block mb-1.5">Fecha *</label>
               <input
@@ -610,6 +620,20 @@ export function CompraFormPage() {
                 <option value="contado">Contado</option>
                 <option value="credito">Crédito</option>
               </select>
+            </div>
+
+            <div>
+              <label className="text-white/70 text-sm font-medium block mb-1.5">Tipo de documento *</label>
+              <select
+                value={form.tipo_documento}
+                onChange={setField('tipo_documento')}
+                className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none"
+                required
+              >
+                <option value="fcf">Factura Consumidor Final</option>
+                <option value="ccf">Crédito Fiscal</option>
+              </select>
+              <p className="text-white/40 text-xs mt-1">{getTipoDocumentoLabel(form.tipo_documento)}</p>
             </div>
 
             <div className="glass-card !p-4">
@@ -960,3 +984,6 @@ export function CompraFormPage() {
     </div>
   )
 }
+
+
+

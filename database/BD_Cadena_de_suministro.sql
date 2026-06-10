@@ -16,6 +16,7 @@ ADD COLUMN terminos_credito TEXT;
 -- Run this in Supabase before creating compras with auto-generated document numbers.
 ALTER TABLE compras
 ADD COLUMN IF NOT EXISTS tipo_compra TEXT NOT NULL DEFAULT 'local',
+ADD COLUMN IF NOT EXISTS tipo_documento TEXT NOT NULL DEFAULT 'fcf',
 ADD COLUMN IF NOT EXISTS numero_importacion TEXT,
 ADD COLUMN IF NOT EXISTS codigo_generacion TEXT,
 ADD COLUMN IF NOT EXISTS numero_control TEXT,
