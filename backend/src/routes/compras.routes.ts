@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   cancelarCompra,
   crearCompra,
+  actualizarCompra,
   listarCompras,
   obtenerCompra,
   recibirCompra,
@@ -149,6 +150,7 @@ const router = Router();
 router.get('/', verificarToken, verificarRol(1, 3), listarCompras);
 router.get('/:id', verificarToken, verificarRol(1, 3), obtenerCompra);
 router.post('/', verificarToken, verificarRol(1, 3), crearCompra);
+router.put('/:id', verificarToken, verificarRol(1, 3), actualizarCompra);
 router.put('/:id/recibir', verificarToken, verificarRol(1, 3), recibirCompra);
 router.put('/:id/cancelar', verificarToken, verificarRol(1), cancelarCompra);
 

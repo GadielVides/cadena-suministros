@@ -8,7 +8,37 @@ ADD COLUMN lugar_legible TEXT;
 -- Migration: persist the receiving warehouse in compras
 -- Run this in Supabase after the compras backend update.
 ALTER TABLE compras
-ADD COLUMN id_bodega INTEGER;
+ADD COLUMN id_bodega INTEGER,
+ADD COLUMN condicion_pago TEXT NOT NULL DEFAULT 'contado',
+ADD COLUMN terminos_credito TEXT;
+
+-- Migration: add purchase document fields and import metadata
+-- Run this in Supabase before creating compras with auto-generated document numbers.
+ALTER TABLE compras
+ADD COLUMN IF NOT EXISTS tipo_compra TEXT NOT NULL DEFAULT 'local',
+ADD COLUMN IF NOT EXISTS numero_importacion TEXT,
+ADD COLUMN IF NOT EXISTS codigo_generacion TEXT,
+ADD COLUMN IF NOT EXISTS numero_control TEXT,
+ADD COLUMN IF NOT EXISTS sello_recepcion TEXT,
+ADD COLUMN IF NOT EXISTS numero_factura TEXT;
+
+ALTER TABLE compras
+ALTER COLUMN numero_importacion DROP NOT NULL,
+ALTER COLUMN codigo_generacion DROP NOT NULL,
+ALTER COLUMN numero_control DROP NOT NULL,
+ALTER COLUMN sello_recepcion DROP NOT NULL,
+ALTER COLUMN numero_factura DROP NOT NULL;
+
+-- Migration: extend compra_estado enum for the new workflow
+-- Run this in Supabase if compras.estado is still constrained by compra_estado.
+DO $$
+BEGIN
+  ALTER TYPE compra_estado ADD VALUE IF NOT EXISTS 'solicitado';
+  ALTER TYPE compra_estado ADD VALUE IF NOT EXISTS 'pendiente';
+  ALTER TYPE compra_estado ADD VALUE IF NOT EXISTS 'en_transito';
+  ALTER TYPE compra_estado ADD VALUE IF NOT EXISTS 'recibida';
+  ALTER TYPE compra_estado ADD VALUE IF NOT EXISTS 'anulada';
+END $$;
 
 -- Migration: add context to kardex movements
 -- Run this in Supabase after the kardex backend update.

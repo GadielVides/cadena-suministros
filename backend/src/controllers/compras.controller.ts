@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
+import type { PoolClient } from 'pg';
 import pool from '../db/pool';
-import { generarNumeroImportacion } from '../utils/nomenclatura';
 import { toNullableNumber } from '../utils/number.utils';
 
 interface CompraRow {
@@ -10,8 +10,10 @@ interface CompraRow {
   id_bodega: number | null;
   fecha: Date;
   total: number;
-  estado: 'pendiente' | 'recibida' | 'cancelada';
+  estado: 'solicitado' | 'pendiente' | 'en_transito' | 'recibida' | 'anulada' | 'cancelada';
   tipo_compra: 'local' | 'importacion_aerea' | 'importacion_maritima';
+  condicion_pago?: 'contado' | 'credito';
+  terminos_credito?: 'credito_30_dias' | 'credito_60_dias' | 'credito_90_dias' | null;
   codigo_generacion: string | null;
   numero_control: string | null;
   sello_recepcion: string | null;
@@ -50,8 +52,108 @@ const calcularSubtotal = (cantidad: number, precioUnitario: number): number => {
   return Number((cantidad * precioUnitario).toFixed(2));
 };
 
+const columnasExisten = async (tabla: string, columnas: string[]): Promise<boolean> => {
+  const { rows } = await pool.query<{ count: string }>(
+    `
+    SELECT COUNT(*)::text AS count
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = $1
+      AND column_name = ANY($2::text[])
+    `,
+    [tabla, columnas]
+  );
+
+  return Number(rows[0]?.count ?? '0') === columnas.length;
+};
+
+const normalizarEstadoCompra = (value?: string | null): CompraRow['estado'] => {
+  if (value === 'solicitado' || value === 'pendiente' || value === 'en_transito' || value === 'recibida') {
+    return value;
+  }
+  if (value === 'cancelada' || value === 'anulada') {
+    return 'anulada';
+  }
+  return 'solicitado';
+};
+
+const normalizarCondicionPago = (value?: string | null): CompraRow['condicion_pago'] => {
+  if (value === 'credito') return 'credito';
+  return 'contado';
+};
+
+const normalizarTerminosCredito = (value?: string | null): CompraRow['terminos_credito'] => {
+  if (value === 'credito_30_dias' || value === 'credito_60_dias' || value === 'credito_90_dias') {
+    return value;
+  }
+  return null;
+};
+
+const inferirTipoImportacion = (
+  numeroImportacion: string
+): 'importacion_aerea' | 'importacion_maritima' | null => {
+  const codigo = numeroImportacion.trim().toUpperCase();
+
+  if (codigo.startsWith('RTA')) {
+    return 'importacion_aerea';
+  }
+
+  if (codigo.startsWith('RET')) {
+    return 'importacion_maritima';
+  }
+
+  return null;
+};
+
+const generarNumeroImportacionCompra = (
+  tipo: 'importacion_aerea' | 'importacion_maritima',
+  correlativo: number
+): string => {
+  const prefijo = tipo === 'importacion_aerea' ? 'RTA' : 'RET';
+  const numero = String(correlativo).padStart(4, '0');
+  return `${prefijo}${numero}`;
+};
+
+const generarNumeroDocumentoCompra = (
+  idCompra: number,
+  estado: CompraRow['estado']
+): string => {
+  const prefijo = estado === 'solicitado' ? 'COT' : 'PED';
+  return `${prefijo}-${String(idCompra).padStart(5, '0')}`;
+};
+
+const obtenerSiguienteCorrelativoImportacion = async (
+  client: PoolClient
+): Promise<number> => {
+  const { rows } = await client.query<{ numero_importacion: string | null }>(
+    `
+    SELECT numero_importacion
+    FROM compras
+    WHERE tipo_compra IN ('importacion_aerea', 'importacion_maritima')
+      AND numero_importacion IS NOT NULL
+    `
+  );
+
+  let maxCorrelativo = 0;
+
+  for (const row of rows) {
+    const match = row.numero_importacion?.toUpperCase().match(/^(?:RTA|RET)-?(\d+)/);
+    if (!match) continue;
+
+    const numero = Number.parseInt(match[1], 10);
+    if (!Number.isNaN(numero)) {
+      maxCorrelativo = Math.max(maxCorrelativo, numero);
+    }
+  }
+
+  return maxCorrelativo + 1;
+};
+
 const normalizeCompraRow = (row: CompraRow): CompraRow => ({
   ...row,
+  estado: normalizarEstadoCompra(row.estado),
+  condicion_pago: normalizarCondicionPago(row.condicion_pago ?? null),
+  terminos_credito: normalizarTerminosCredito(row.terminos_credito ?? null),
   codigo_generacion: row.codigo_generacion ?? null,
   numero_control: row.numero_control ?? null,
   sello_recepcion: row.sello_recepcion ?? null,
@@ -59,16 +161,143 @@ const normalizeCompraRow = (row: CompraRow): CompraRow => ({
   numero_factura: row.numero_factura ?? null,
 });
 
+const seleccionarCamposCompra = (conExtras: boolean): string => {
+  if (conExtras) {
+    return `
+      c.id_compra, c.id_proveedor, c.id_usuario, c.id_bodega, c.fecha, c.total, c.estado,
+      c.tipo_compra, c.condicion_pago, c.terminos_credito, c.codigo_generacion, c.numero_control, c.sello_recepcion,
+      c.numero_importacion, c.numero_factura
+    `;
+  }
+
+  return `
+      c.id_compra, c.id_proveedor, c.id_usuario, c.id_bodega, c.fecha, c.total, c.estado,
+      c.tipo_compra,
+      NULL::text AS condicion_pago,
+      NULL::text AS terminos_credito,
+      c.codigo_generacion, c.numero_control, c.sello_recepcion,
+      c.numero_importacion, c.numero_factura
+    `;
+};
+
+const aplicarRecepcionCompra = async (
+  client: PoolClient,
+  idCompra: number,
+  idBodegaDestino: number,
+  idUsuario: number
+): Promise<void> => {
+  const compraResult = await client.query<{ proveedor_nombre: string }>(
+    `
+    SELECT p.nombre AS proveedor_nombre
+    FROM compras c
+    INNER JOIN proveedores p ON p.id_proveedor = c.id_proveedor
+    WHERE c.id_compra = $1
+    FOR UPDATE
+    `,
+    [idCompra]
+  );
+
+  if (compraResult.rows.length === 0) {
+    throw new Error('Compra no encontrada para recepcion');
+  }
+
+  const detalleResult = await client.query<DetalleCompraRow>(
+    `
+    SELECT dc.id_detalle, dc.id_compra, dc.id_producto, dc.cantidad, dc.precio_unitario, dc.subtotal,
+           p.nombre AS producto_nombre
+    FROM detalle_compras dc
+    INNER JOIN productos p ON p.id_producto = dc.id_producto
+    WHERE dc.id_compra = $1
+    ORDER BY id_detalle
+    `,
+    [idCompra]
+  );
+
+  const sucursalResult = await client.query<{ sucursal_nombre: string }>(
+    `
+    SELECT s.nombre AS sucursal_nombre
+    FROM bodegas b
+    INNER JOIN sucursales s ON s.id_sucursal = b.id_sucursal
+    WHERE b.id_bodega = $1
+    `,
+    [idBodegaDestino]
+  );
+
+  const sucursalNombre = sucursalResult.rows[0]?.sucursal_nombre ?? null;
+  const terceroNombre = compraResult.rows[0].proveedor_nombre ?? null;
+
+  for (const item of detalleResult.rows) {
+    const inventarioResult = await client.query<InventarioSaldoRow>(
+      `
+      SELECT id_inventario, cantidad
+      FROM inventario
+      WHERE id_producto = $1 AND id_bodega = $2
+      FOR UPDATE
+      `,
+      [item.id_producto, idBodegaDestino]
+    );
+
+    if (inventarioResult.rows.length === 0) {
+      throw new Error('Inventario no encontrado');
+    }
+
+    const saldoAnterior = toNullableNumber(inventarioResult.rows[0].cantidad);
+    const cantidad = toNullableNumber(item.cantidad);
+
+    if (saldoAnterior === null || cantidad === null) {
+      throw new Error('Error al normalizar cantidades de compra');
+    }
+
+    const saldoActual = saldoAnterior + cantidad;
+
+    await client.query(
+      'UPDATE inventario SET cantidad = $1 WHERE id_inventario = $2',
+      [saldoActual, inventarioResult.rows[0].id_inventario]
+    );
+
+    await client.query(
+      `
+      INSERT INTO kardex (
+        id_inventario,
+        tipo_movimiento,
+        cantidad,
+        saldo_anterior,
+        saldo_actual,
+        motivo,
+        id_usuario,
+        referencia_tipo,
+        referencia_id,
+        tercero_tipo,
+        tercero_nombre,
+        sucursal_nombre
+      )
+      VALUES ($1, 'entrada', $2, $3, $4, 'compra', $5, 'compra', $6, 'Proveedor', $7, $8)
+      `,
+      [
+        inventarioResult.rows[0].id_inventario,
+        cantidad,
+        saldoAnterior,
+        saldoActual,
+        idUsuario,
+        idCompra,
+        terceroNombre,
+        sucursalNombre,
+      ]
+    );
+  }
+
+  await client.query('UPDATE compras SET estado = $1 WHERE id_compra = $2', ['recibida', idCompra]);
+};
+
 export const listarCompras = async (
   _req: Request,
   res: Response
 ): Promise<void> => {
   try {
+    const tieneExtras = await columnasExisten('compras', ['condicion_pago', 'terminos_credito']);
     const { rows } = await pool.query<CompraRow>(
       `
-      SELECT c.id_compra, c.id_proveedor, c.id_usuario, c.fecha, c.total, c.estado,
-             c.id_bodega, c.tipo_compra, c.codigo_generacion, c.numero_control, c.sello_recepcion,
-             c.numero_importacion, c.numero_factura,
+      SELECT ${seleccionarCamposCompra(tieneExtras)},
              p.nombre AS proveedor_nombre
       FROM compras c
       INNER JOIN proveedores p ON p.id_proveedor = c.id_proveedor
@@ -94,11 +323,10 @@ export const obtenerCompra = async (
       return;
     }
 
+    const tieneExtras = await columnasExisten('compras', ['condicion_pago', 'terminos_credito']);
     const compraResult = await pool.query<CompraRow>(
       `
-      SELECT c.id_compra, c.id_proveedor, c.id_usuario, c.fecha, c.total, c.estado,
-             c.id_bodega, c.tipo_compra, c.codigo_generacion, c.numero_control, c.sello_recepcion,
-             c.numero_importacion, c.numero_factura,
+      SELECT ${seleccionarCamposCompra(tieneExtras)},
              p.nombre AS proveedor_nombre
       FROM compras c
       INNER JOIN proveedores p ON p.id_proveedor = c.id_proveedor
@@ -145,11 +373,15 @@ export const crearCompra = async (
     return;
   }
 
-  const { id_proveedor, fecha, detalle, id_bodega, tipo_compra, codigo_generacion, numero_control, sello_recepcion, numero_factura } = req.body as {
+  const { id_proveedor, fecha, detalle, id_bodega, tipo_compra, numero_importacion, codigo_generacion, numero_control, sello_recepcion, numero_factura, estado, condicion_pago, terminos_credito } = req.body as {
     id_proveedor?: number;
     fecha?: string;
     id_bodega?: number | null;
-    tipo_compra?: 'local' | 'importacion_aerea' | 'importacion_maritima';
+    tipo_compra?: 'local' | 'importacion_aerea' | 'importacion_maritima' | 'importacion';
+    numero_importacion?: string | null;
+    estado?: CompraRow['estado'];
+    condicion_pago?: CompraRow['condicion_pago'];
+    terminos_credito?: CompraRow['terminos_credito'];
     codigo_generacion?: string | null;
     numero_control?: string | null;
     sello_recepcion?: string | null;
@@ -166,72 +398,166 @@ export const crearCompra = async (
     return;
   }
 
-  const tipoCompra = tipo_compra ?? 'local';
+  const tipoCompraSolicitado = tipo_compra ?? 'local';
+  const numeroImportacionIngresado = numero_importacion?.trim() ?? '';
+  const tipoCompraImportacion: CompraRow['tipo_compra'] | null = tipoCompraSolicitado === 'local'
+    ? null
+    : (tipoCompraSolicitado === 'importacion_maritima' ? 'importacion_maritima' : 'importacion_aerea');
+  const estadoCompra = normalizarEstadoCompra(estado ?? 'solicitado');
+  const condicionPago = normalizarCondicionPago(condicion_pago ?? null);
+  const terminosCredito = condicionPago === 'credito' ? normalizarTerminosCredito(terminos_credito ?? null) : null;
+
+  if (condicionPago === 'credito' && !terminosCredito) {
+    res.status(400).json({ ok: false, mensaje: 'Selecciona los terminos del credito' });
+    return;
+  }
+
+  if (estadoCompra === 'recibida') {
+    if (!codigo_generacion?.trim() || !numero_control?.trim() || !sello_recepcion?.trim()) {
+      res.status(400).json({
+        ok: false,
+        mensaje: 'Para una compra recibida debes completar numero de documento, codigo de generacion y sello de recepcion',
+      });
+      return;
+    }
+  }
+
+  if (tipoCompraSolicitado !== 'local' && !numeroImportacionIngresado) {
+    res.status(400).json({ ok: false, mensaje: 'Ingresa el numero de compra de importacion' });
+    return;
+  }
+
+  const tipoCompra: CompraRow['tipo_compra'] = tipoCompraSolicitado === 'local'
+    ? 'local'
+    : (tipoCompraImportacion as CompraRow['tipo_compra']);
 
   const client = await pool.connect();
 
   try {
     await client.query('BEGIN');
+    const tieneExtras = await columnasExisten('compras', ['condicion_pago', 'terminos_credito']);
 
     const total = detalle.reduce((acc, item) => {
       return acc + calcularSubtotal(item.cantidad, item.precio_unitario);
     }, 0);
 
-    const numeroImportacion =
-      tipoCompra === 'importacion_aerea' || tipoCompra === 'importacion_maritima'
-        ? generarNumeroImportacion(
-            tipoCompra,
-            Number(
-              (
-                await client.query<{ total: string }>(
-                  `SELECT COUNT(*) AS total
-                   FROM compras
-                   WHERE tipo_compra = $1
-                     AND EXTRACT(YEAR FROM fecha) = EXTRACT(YEAR FROM NOW())`,
-                  [tipoCompra]
-                )
-              ).rows[0]?.total ?? '0'
-            ) + 1
-          )
-        : null;
+    let numeroImportacion: string | null = null;
+    if (tipoCompra !== 'local') {
+      const prefijoEsperado = tipoCompra === 'importacion_aerea' ? 'RTA' : 'RET';
+      if (numeroImportacionIngresado) {
+        const numeroNormalizado = numeroImportacionIngresado.toUpperCase().replace(/\s+/g, '');
+        if (!numeroNormalizado.startsWith(prefijoEsperado)) {
+          await client.query('ROLLBACK');
+          res.status(400).json({ ok: false, mensaje: `El numero de importacion debe iniciar con ${prefijoEsperado}` });
+          return;
+        }
+        numeroImportacion = numeroNormalizado;
+      } else {
+        const siguienteCorrelativo = await obtenerSiguienteCorrelativoImportacion(client);
+        numeroImportacion = generarNumeroImportacionCompra(tipoCompra, siguienteCorrelativo);
+      }
+    }
+
+    const fechaCompra = fecha ?? new Date().toISOString().slice(0, 10);
 
     const compraResult = await client.query<CompraRow>(
       `
-      INSERT INTO compras (
-        id_proveedor,
-        id_usuario,
-        id_bodega,
-        fecha,
-        total,
-        estado,
-        tipo_compra,
-        codigo_generacion,
-        numero_control,
-        sello_recepcion,
-        numero_importacion,
-        numero_factura
-      )
-      VALUES ($1, $2, $3, COALESCE($4, NOW()), $5, 'pendiente', $6, $7, $8, $9, $10, $11)
-      RETURNING id_compra, id_proveedor, id_usuario, fecha, total, estado,
-                id_bodega, tipo_compra, codigo_generacion, numero_control, sello_recepcion,
-                numero_importacion, numero_factura
+      ${tieneExtras
+        ? `INSERT INTO compras (
+             id_proveedor,
+             id_usuario,
+             id_bodega,
+             fecha,
+             total,
+             estado,
+             tipo_compra,
+             condicion_pago,
+             terminos_credito,
+             codigo_generacion,
+             numero_control,
+             sello_recepcion,
+             numero_importacion,
+             numero_factura
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+           RETURNING id_compra, id_proveedor, id_usuario, fecha, total, estado,
+                     id_bodega, tipo_compra, condicion_pago, terminos_credito, codigo_generacion, numero_control, sello_recepcion,
+                     numero_importacion, numero_factura`
+        : `INSERT INTO compras (
+             id_proveedor,
+             id_usuario,
+             id_bodega,
+             fecha,
+             total,
+             estado,
+             tipo_compra,
+             codigo_generacion,
+             numero_control,
+             sello_recepcion,
+             numero_importacion,
+             numero_factura
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+           RETURNING id_compra, id_proveedor, id_usuario, fecha, total, estado,
+                     id_bodega, tipo_compra, NULL::text AS condicion_pago, NULL::text AS terminos_credito, codigo_generacion, numero_control, sello_recepcion,
+                     numero_importacion, numero_factura`
+      }
       `,
-      [
-        id_proveedor,
-        req.usuario.id_usuario,
-        id_bodega ?? null,
-        fecha ?? null,
-        total,
-        tipoCompra,
-        codigo_generacion ?? null,
-        numero_control ?? null,
-        sello_recepcion ?? null,
-        numeroImportacion,
-        numero_factura ?? null,
-      ]
+      tieneExtras
+        ? [
+            id_proveedor,
+            req.usuario.id_usuario,
+            id_bodega ?? null,
+            fechaCompra,
+            total,
+            estadoCompra,
+            tipoCompra,
+            condicionPago,
+            terminosCredito,
+            codigo_generacion ?? null,
+            numero_control ?? null,
+            sello_recepcion ?? null,
+            numeroImportacion,
+            numero_factura ?? null,
+          ]
+        : [
+            id_proveedor,
+            req.usuario.id_usuario,
+            id_bodega ?? null,
+            fechaCompra,
+            total,
+            estadoCompra,
+            tipoCompra,
+            codigo_generacion ?? null,
+            numero_control ?? null,
+            sello_recepcion ?? null,
+            numeroImportacion,
+            numero_factura ?? null,
+          ]
     );
 
     const compra = compraResult.rows[0];
+    const numeroDocumentoAuto = !numero_control?.trim() && estadoCompra !== 'recibida'
+      ? generarNumeroDocumentoCompra(compra.id_compra, estadoCompra)
+      : null;
+
+    if (numeroDocumentoAuto) {
+      const compraActualizada = await client.query<CompraRow>(
+        `
+        UPDATE compras
+        SET numero_control = $1
+        WHERE id_compra = $2
+        RETURNING id_compra, id_proveedor, id_usuario, id_bodega, fecha, total, estado,
+                  tipo_compra, condicion_pago, terminos_credito, codigo_generacion, numero_control, sello_recepcion,
+                  numero_importacion, numero_factura
+        `,
+        [numeroDocumentoAuto, compra.id_compra]
+      );
+
+      if (compraActualizada.rows[0]) {
+        Object.assign(compra, compraActualizada.rows[0]);
+      }
+    }
 
     const detalleRows: DetalleCompraRow[] = [];
 
@@ -250,6 +576,16 @@ export const crearCompra = async (
       detalleRows.push(detalleResult.rows[0]);
     }
 
+    if (estadoCompra === 'recibida') {
+      const idBodegaDestino = id_bodega ?? compra.id_bodega;
+
+      if (!idBodegaDestino) {
+        throw new Error('Id de bodega requerido para compra recibida');
+      }
+
+      await aplicarRecepcionCompra(client, compra.id_compra, idBodegaDestino, req.usuario.id_usuario);
+    }
+
     await client.query('COMMIT');
 
     res.status(201).json({
@@ -259,9 +595,292 @@ export const crearCompra = async (
         detalle: detalleRows,
       },
     });
-  } catch {
+  } catch (error) {
+    console.error('Error al crear compra', error);
     await client.query('ROLLBACK');
     res.status(500).json({ ok: false, mensaje: 'Error al crear compra' });
+  } finally {
+    client.release();
+  }
+};
+
+export const actualizarCompra = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  if (!req.usuario) {
+    res.status(401).json({ ok: false, mensaje: 'No autenticado' });
+    return;
+  }
+
+  const idCompra = parseId(req.params.id);
+  const {
+    id_proveedor,
+    fecha,
+    detalle,
+    id_bodega,
+    tipo_compra,
+    numero_importacion,
+    codigo_generacion,
+    numero_control,
+    sello_recepcion,
+    numero_factura,
+    estado,
+    condicion_pago,
+    terminos_credito,
+  } = req.body as {
+    id_proveedor?: number;
+    fecha?: string;
+    id_bodega?: number | null;
+    tipo_compra?: 'local' | 'importacion_aerea' | 'importacion_maritima' | 'importacion';
+    numero_importacion?: string | null;
+    estado?: CompraRow['estado'];
+    condicion_pago?: CompraRow['condicion_pago'];
+    terminos_credito?: CompraRow['terminos_credito'];
+    codigo_generacion?: string | null;
+    numero_control?: string | null;
+    sello_recepcion?: string | null;
+    numero_factura?: string | null;
+    detalle?: Array<{
+      id_producto: number;
+      cantidad: number;
+      precio_unitario: number;
+    }>;
+  };
+
+  if (!idCompra) {
+    res.status(400).json({ ok: false, mensaje: 'Id de compra invalido' });
+    return;
+  }
+
+  if (!id_proveedor || !detalle || detalle.length === 0) {
+    res.status(400).json({ ok: false, mensaje: 'Datos incompletos' });
+    return;
+  }
+
+  const tipoCompraSolicitado = tipo_compra ?? 'local';
+  const numeroImportacionIngresado = numero_importacion?.trim() ?? '';
+  const tipoCompraImportacion: CompraRow['tipo_compra'] | null = tipoCompraSolicitado === 'local'
+    ? null
+    : (tipoCompraSolicitado === 'importacion_maritima' ? 'importacion_maritima' : 'importacion_aerea');
+  const estadoCompra = normalizarEstadoCompra(estado ?? 'solicitado');
+  const condicionPago = normalizarCondicionPago(condicion_pago ?? null);
+  const terminosCredito = condicionPago === 'credito' ? normalizarTerminosCredito(terminos_credito ?? null) : null;
+
+  if (condicionPago === 'credito' && !terminosCredito) {
+    res.status(400).json({ ok: false, mensaje: 'Selecciona los terminos del credito' });
+    return;
+  }
+
+  if (estadoCompra === 'recibida') {
+    if (!codigo_generacion?.trim() || !numero_control?.trim() || !sello_recepcion?.trim()) {
+      res.status(400).json({
+        ok: false,
+        mensaje: 'Para una compra recibida debes completar numero de documento, codigo de generacion y sello de recepcion',
+      });
+      return;
+    }
+  }
+
+  if (tipoCompraSolicitado !== 'local' && !numeroImportacionIngresado) {
+    res.status(400).json({ ok: false, mensaje: 'Ingresa el numero de compra de importacion' });
+    return;
+  }
+
+  const tipoCompra: CompraRow['tipo_compra'] = tipoCompraSolicitado === 'local'
+    ? 'local'
+    : (tipoCompraImportacion as CompraRow['tipo_compra']);
+
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+    const tieneExtras = await columnasExisten('compras', ['condicion_pago', 'terminos_credito']);
+
+    const compraActualResult = await client.query<CompraRow>(
+      `
+      SELECT ${seleccionarCamposCompra(tieneExtras)}
+      FROM compras c
+      WHERE c.id_compra = $1
+      FOR UPDATE
+      `,
+      [idCompra]
+    );
+
+    if (compraActualResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ ok: false, mensaje: 'Compra no encontrada' });
+      return;
+    }
+
+    const compraActual = normalizeCompraRow(compraActualResult.rows[0]);
+    const estadoActual = normalizarEstadoCompra(compraActual.estado);
+
+    if (estadoActual === 'recibida' || estadoActual === 'anulada') {
+      await client.query('ROLLBACK');
+      res.status(400).json({ ok: false, mensaje: 'La compra ya no se puede editar' });
+      return;
+    }
+
+    const total = detalle.reduce((acc, item) => acc + calcularSubtotal(item.cantidad, item.precio_unitario), 0);
+
+    let numeroImportacion: string | null = null;
+    if (tipoCompra !== 'local') {
+      const prefijoEsperado = tipoCompra === 'importacion_aerea' ? 'RTA' : 'RET';
+      if (numeroImportacionIngresado) {
+        const numeroNormalizado = numeroImportacionIngresado.toUpperCase().replace(/\s+/g, '');
+        if (!numeroNormalizado.startsWith(prefijoEsperado)) {
+          await client.query('ROLLBACK');
+          res.status(400).json({ ok: false, mensaje: `El numero de importacion debe iniciar con ${prefijoEsperado}` });
+          return;
+        }
+        numeroImportacion = numeroNormalizado;
+      } else {
+        const siguienteCorrelativo = await obtenerSiguienteCorrelativoImportacion(client);
+        numeroImportacion = generarNumeroImportacionCompra(tipoCompra, siguienteCorrelativo);
+      }
+    }
+
+    const fechaCompra = fecha ?? new Date().toISOString().slice(0, 10);
+
+    const compraResult = await client.query<CompraRow>(
+      `
+      ${tieneExtras
+        ? `UPDATE compras
+           SET id_proveedor = $1,
+               id_usuario = $2,
+               id_bodega = $3,
+               fecha = $4,
+               total = $5,
+               estado = $6,
+               tipo_compra = $7,
+               condicion_pago = $8,
+               terminos_credito = $9,
+               codigo_generacion = $10,
+               numero_control = $11,
+               sello_recepcion = $12,
+               numero_importacion = $13,
+               numero_factura = $14
+           WHERE id_compra = $15
+           RETURNING id_compra, id_proveedor, id_usuario, fecha, total, estado,
+                     id_bodega, tipo_compra, condicion_pago, terminos_credito, codigo_generacion, numero_control, sello_recepcion,
+                     numero_importacion, numero_factura`
+        : `UPDATE compras
+           SET id_proveedor = $1,
+               id_usuario = $2,
+               id_bodega = $3,
+               fecha = $4,
+               total = $5,
+               estado = $6,
+               tipo_compra = $7,
+               codigo_generacion = $8,
+               numero_control = $9,
+               sello_recepcion = $10,
+               numero_importacion = $11,
+               numero_factura = $12
+           WHERE id_compra = $13
+           RETURNING id_compra, id_proveedor, id_usuario, fecha, total, estado,
+                     id_bodega, tipo_compra, NULL::text AS condicion_pago, NULL::text AS terminos_credito, codigo_generacion, numero_control, sello_recepcion,
+                     numero_importacion, numero_factura`
+      }
+      `,
+      tieneExtras
+        ? [
+            id_proveedor,
+            req.usuario.id_usuario,
+            id_bodega ?? null,
+            fechaCompra,
+            total,
+            estadoCompra,
+            tipoCompra,
+            condicionPago,
+            terminosCredito,
+            codigo_generacion ?? null,
+            numero_control ?? null,
+            sello_recepcion ?? null,
+            numeroImportacion,
+            numero_factura ?? null,
+            idCompra,
+          ]
+        : [
+            id_proveedor,
+            req.usuario.id_usuario,
+            id_bodega ?? null,
+            fechaCompra,
+            total,
+            estadoCompra,
+            tipoCompra,
+            codigo_generacion ?? null,
+            numero_control ?? null,
+            sello_recepcion ?? null,
+            numeroImportacion,
+            numero_factura ?? null,
+            idCompra,
+      ]
+    );
+
+    const compra = compraResult.rows[0];
+    const numeroDocumentoAuto = !numero_control?.trim() && estadoCompra !== 'recibida'
+      ? generarNumeroDocumentoCompra(compra.id_compra, estadoCompra)
+      : null;
+
+    if (numeroDocumentoAuto) {
+      const compraActualizada = await client.query<CompraRow>(
+        `
+        UPDATE compras
+        SET numero_control = $1
+        WHERE id_compra = $2
+        RETURNING id_compra, id_proveedor, id_usuario, fecha, total, estado,
+                  id_bodega, tipo_compra, condicion_pago, terminos_credito, codigo_generacion, numero_control, sello_recepcion,
+                  numero_importacion, numero_factura
+        `,
+        [numeroDocumentoAuto, compra.id_compra]
+      );
+
+      if (compraActualizada.rows[0]) {
+        Object.assign(compra, compraActualizada.rows[0]);
+      }
+    }
+
+    await client.query('DELETE FROM detalle_compras WHERE id_compra = $1', [idCompra]);
+
+    const detalleRows: DetalleCompraRow[] = [];
+    for (const item of detalle) {
+      const subtotal = calcularSubtotal(item.cantidad, item.precio_unitario);
+      const detalleResult = await client.query<DetalleCompraRow>(
+        `
+        INSERT INTO detalle_compras (id_compra, id_producto, cantidad, precio_unitario, subtotal)
+        VALUES ($1, $2, $3, $4, $5)
+        RETURNING id_detalle, id_compra, id_producto, cantidad, precio_unitario, subtotal
+        `,
+        [idCompra, item.id_producto, item.cantidad, item.precio_unitario, subtotal]
+      );
+      detalleRows.push(detalleResult.rows[0]);
+    }
+
+    if (estadoCompra === 'recibida') {
+      const idBodegaDestino = id_bodega ?? compra.id_bodega;
+
+      if (!idBodegaDestino) {
+        throw new Error('Id de bodega requerido para compra recibida');
+      }
+
+      await aplicarRecepcionCompra(client, idCompra, idBodegaDestino, req.usuario.id_usuario);
+    }
+
+    await client.query('COMMIT');
+
+    res.json({
+      ok: true,
+      data: {
+        ...normalizeCompraRow(compra),
+        detalle: detalleRows,
+      },
+    });
+  } catch (error) {
+    console.error('Error al actualizar compra', error);
+    await client.query('ROLLBACK');
+    res.status(500).json({ ok: false, mensaje: 'Error al actualizar compra' });
   } finally {
     client.release();
   }
@@ -288,10 +907,11 @@ export const recibirCompra = async (
 
   try {
     await client.query('BEGIN');
+    const tieneExtras = await columnasExisten('compras', ['condicion_pago', 'terminos_credito']);
 
     const compraResult = await client.query<CompraRow>(
       `
-      SELECT c.id_compra, c.id_bodega, c.estado, c.tipo_compra, c.codigo_generacion, c.numero_control, c.sello_recepcion, c.numero_importacion, c.numero_factura,
+      SELECT ${seleccionarCamposCompra(tieneExtras)},
              p.nombre AS proveedor_nombre
       FROM compras c
       INNER JOIN proveedores p ON p.id_proveedor = c.id_proveedor
@@ -307,9 +927,9 @@ export const recibirCompra = async (
       return;
     }
 
-    if (compraResult.rows[0].estado !== 'pendiente') {
+    if (normalizarEstadoCompra(compraResult.rows[0].estado) === 'recibida' || normalizarEstadoCompra(compraResult.rows[0].estado) === 'anulada') {
       await client.query('ROLLBACK');
-      res.status(400).json({ ok: false, mensaje: 'Compra no pendiente' });
+      res.status(400).json({ ok: false, mensaje: 'Compra no disponible para recepcion' });
       return;
     }
 
@@ -321,99 +941,7 @@ export const recibirCompra = async (
       return;
     }
 
-    const sucursalResult = await client.query<{ sucursal_nombre: string }>(
-      `
-      SELECT s.nombre AS sucursal_nombre
-      FROM bodegas b
-      INNER JOIN sucursales s ON s.id_sucursal = b.id_sucursal
-      WHERE b.id_bodega = $1
-      `,
-      [idBodegaDestino]
-    );
-
-    const sucursalNombre = sucursalResult.rows[0]?.sucursal_nombre ?? null;
-    const terceroNombre = compraResult.rows[0].proveedor_nombre ?? null;
-
-    await client.query(
-      'UPDATE compras SET estado = $1 WHERE id_compra = $2',
-      ['recibida', idCompra]
-    );
-
-    const detalleResult = await client.query<DetalleCompraRow>(
-      `
-      SELECT dc.id_detalle, dc.id_compra, dc.id_producto, dc.cantidad, dc.precio_unitario, dc.subtotal,
-             p.nombre AS producto_nombre
-      FROM detalle_compras dc
-      INNER JOIN productos p ON p.id_producto = dc.id_producto
-      WHERE dc.id_compra = $1
-      ORDER BY id_detalle
-      `,
-      [idCompra]
-    );
-
-    for (const item of detalleResult.rows) {
-      const inventarioResult = await client.query<InventarioSaldoRow>(
-        `
-        SELECT id_inventario, cantidad
-        FROM inventario
-        WHERE id_producto = $1 AND id_bodega = $2
-        FOR UPDATE
-        `,
-        [item.id_producto, idBodegaDestino]
-      );
-
-      if (inventarioResult.rows.length === 0) {
-        await client.query('ROLLBACK');
-        res.status(400).json({ ok: false, mensaje: 'Inventario no encontrado' });
-        return;
-      }
-
-      const saldoAnterior = toNullableNumber(inventarioResult.rows[0].cantidad);
-      const cantidad = toNullableNumber(item.cantidad);
-
-      if (saldoAnterior === null || cantidad === null) {
-        await client.query('ROLLBACK');
-        res.status(500).json({ ok: false, mensaje: 'Error al normalizar cantidades de compra' });
-        return;
-      }
-
-      const saldoActual = saldoAnterior + cantidad;
-
-      await client.query(
-        'UPDATE inventario SET cantidad = $1 WHERE id_inventario = $2',
-        [saldoActual, inventarioResult.rows[0].id_inventario]
-      );
-
-      await client.query(
-        `
-        INSERT INTO kardex (
-          id_inventario,
-          tipo_movimiento,
-          cantidad,
-          saldo_anterior,
-          saldo_actual,
-          motivo,
-          id_usuario,
-          referencia_tipo,
-          referencia_id,
-          tercero_tipo,
-          tercero_nombre,
-          sucursal_nombre
-        )
-        VALUES ($1, 'entrada', $2, $3, $4, 'compra', $5, 'compra', $6, 'Proveedor', $7, $8)
-        `,
-        [
-          inventarioResult.rows[0].id_inventario,
-          cantidad,
-          saldoAnterior,
-          saldoActual,
-          req.usuario.id_usuario,
-          idCompra,
-          terceroNombre,
-          sucursalNombre,
-        ]
-      );
-    }
+    await aplicarRecepcionCompra(client, idCompra, idBodegaDestino, req.usuario.id_usuario);
 
     await client.query('COMMIT');
 
@@ -445,20 +973,23 @@ export const cancelarCompra = async (
       return;
     }
 
+    const tieneExtras = await columnasExisten('compras', ['condicion_pago', 'terminos_credito']);
     const { rows } = await pool.query<CompraRow>(
       `
       UPDATE compras
-      SET estado = 'cancelada'
-      WHERE id_compra = $1 AND estado = 'pendiente'
+      SET estado = 'anulada'
+      WHERE id_compra = $1 AND estado NOT IN ('recibida', 'anulada', 'cancelada')
       RETURNING id_compra, id_proveedor, id_usuario, fecha, total, estado,
-                id_bodega, tipo_compra, codigo_generacion, numero_control, sello_recepcion,
+                id_bodega, tipo_compra,
+                ${tieneExtras ? 'condicion_pago, terminos_credito,' : 'NULL::text AS condicion_pago, NULL::text AS terminos_credito,'}
+                codigo_generacion, numero_control, sello_recepcion,
                 numero_importacion, numero_factura
       `,
       [idCompra]
     );
 
     if (rows.length === 0) {
-      res.status(400).json({ ok: false, mensaje: 'Compra no pendiente' });
+      res.status(400).json({ ok: false, mensaje: 'Compra no disponible para anulacion' });
       return;
     }
 

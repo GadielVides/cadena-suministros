@@ -21,6 +21,9 @@ import { InventarioPage }  from './pages/inventario/InventarioPage'
 import { KardexPage }      from './pages/kardex/KardexPage'
 import { ProveedoresPage } from './pages/proveedores/ProveedoresPage'
 import { ComprasPage }     from './pages/compras/ComprasPage'
+import { NuevaCompraSelectorPage } from './pages/compras/NuevaCompraSelectorPage'
+import { NuevaCompraPage } from './pages/compras/NuevaCompraPage'
+import EditCompraPage from './pages/compras/EditCompraPage'
 import { ClientesPage }    from './pages/clientes/ClientesPage'
 import { VentasPage }      from './pages/ventas/VentasPage'
 import { PedidosPage }     from './pages/pedidos/PedidosPage'
@@ -70,6 +73,9 @@ export default function App() {
         <Route path="inventario"  element={<RoleGuard roles={[1,3]}><InventarioPage /></RoleGuard>} />
         <Route path="proveedores" element={<RoleGuard roles={[1,3]}><ProveedoresPage /></RoleGuard>} />
         <Route path="compras"     element={<RoleGuard roles={[1,3]}><ComprasPage /></RoleGuard>} />
+        <Route path="compras/nueva" element={<RoleGuard roles={[1,3]}><NuevaCompraSelectorPage /></RoleGuard>} />
+        <Route path="compras/nueva/:tipo" element={<RoleGuard roles={[1,3]}><NuevaCompraPage /></RoleGuard>} />
+        <Route path="compras/editar/:id" element={<RoleGuard roles={[1,3]}><EditCompraPage /></RoleGuard>} />
         <Route path="logistica"   element={<RoleGuard roles={[1,3]}><LogisticaPage /></RoleGuard>} />
         <Route path="entregas"    element={<RoleGuard roles={[1]}><EntregasPage /></RoleGuard>} />
 
