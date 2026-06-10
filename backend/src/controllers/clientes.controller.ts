@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
 import { codigoCliente } from '../utils/nomenclatura';
+import { toNullableNumber } from '../utils/number.utils';
 
 interface ClienteRow {
   id_cliente: number;
@@ -9,6 +10,9 @@ interface ClienteRow {
   email: string | null;
   telefono: string | null;
   direccion: string | null;
+  sobrenombre?: string | null;
+  latitud?: number | string | null;
+  longitud?: number | string | null;
   agente_retencion: boolean;
   activo: boolean;
   codigo?: string;
@@ -42,24 +46,64 @@ const tieneColumna = async (columna: string): Promise<boolean> => {
   return Boolean(rows[0]?.existe);
 };
 
+interface CamposClienteDisponibles {
+  agenteRetencion: boolean;
+  sobrenombre: boolean;
+  latitud: boolean;
+  longitud: boolean;
+}
+
+const obtenerCamposCliente = async (): Promise<CamposClienteDisponibles> => {
+  const [agenteRetencion, sobrenombre, latitud, longitud] = await Promise.all([
+    tieneColumna('agente_retencion'),
+    tieneColumna('sobrenombre'),
+    tieneColumna('latitud'),
+    tieneColumna('longitud'),
+  ]);
+
+  return { agenteRetencion, sobrenombre, latitud, longitud };
+};
+
+const construirSelectCliente = (campos: CamposClienteDisponibles): string => `
+  id_cliente,
+  nombre,
+  apellido,
+  email,
+  telefono,
+  direccion,
+  ${campos.sobrenombre ? 'sobrenombre' : 'NULL::text AS sobrenombre'},
+  ${campos.latitud ? 'latitud' : 'NULL::numeric AS latitud'},
+  ${campos.longitud ? 'longitud' : 'NULL::numeric AS longitud'},
+  ${campos.agenteRetencion ? 'agente_retencion' : 'false AS agente_retencion'},
+  activo
+`;
+
+const normalizarCliente = (row: ClienteRow) => ({
+  ...row,
+  codigo: codigoCliente(row.id_cliente),
+  agente_retencion: Boolean(row.agente_retencion),
+  sobrenombre: row.sobrenombre ?? null,
+  latitud: toNullableNumber(row.latitud),
+  longitud: toNullableNumber(row.longitud),
+});
+
 export const listarClientes = async (
   _req: Request,
   res: Response
 ): Promise<void> => {
   try {
-    const tieneAgenteRetencion = await tieneColumna('agente_retencion');
-    const selectAgente = tieneAgenteRetencion ? ', agente_retencion' : ', false AS agente_retencion';
+    const campos = await obtenerCamposCliente();
 
     const { rows } = await pool.query<ClienteRow>(
       `
-      SELECT id_cliente, nombre, apellido, email, telefono, direccion${selectAgente}, activo
+      SELECT ${construirSelectCliente(campos)}
       FROM clientes
       WHERE activo = true
       ORDER BY id_cliente
       `
     );
 
-    res.json({ ok: true, data: rows.map((row) => ({ ...row, codigo: codigoCliente(row.id_cliente), agente_retencion: Boolean(row.agente_retencion) })) });
+    res.json({ ok: true, data: rows.map(normalizarCliente) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar clientes' });
   }
@@ -77,12 +121,11 @@ export const obtenerCliente = async (
       return;
     }
 
-    const tieneAgenteRetencion = await tieneColumna('agente_retencion');
-    const selectAgente = tieneAgenteRetencion ? ', agente_retencion' : ', false AS agente_retencion';
+    const campos = await obtenerCamposCliente();
 
     const { rows } = await pool.query<ClienteRow>(
       `
-      SELECT id_cliente, nombre, apellido, email, telefono, direccion${selectAgente}, activo
+      SELECT ${construirSelectCliente(campos)}
       FROM clientes
       WHERE id_cliente = $1 AND activo = true
       `,
@@ -94,7 +137,7 @@ export const obtenerCliente = async (
       return;
     }
 
-    res.json({ ok: true, data: { ...rows[0], codigo: codigoCliente(rows[0].id_cliente) } });
+    res.json({ ok: true, data: normalizarCliente(rows[0]) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al obtener cliente' });
   }
@@ -105,12 +148,15 @@ export const crearCliente = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { nombre, apellido, email, telefono, direccion, agente_retencion } = req.body as {
+    const { nombre, apellido, email, telefono, direccion, sobrenombre, latitud, longitud, agente_retencion } = req.body as {
       nombre?: string;
       apellido?: string;
       email?: string | null;
       telefono?: string | null;
       direccion?: string | null;
+      sobrenombre?: string | null;
+      latitud?: number | string | null;
+      longitud?: number | string | null;
       agente_retencion?: boolean;
     };
 
@@ -119,26 +165,55 @@ export const crearCliente = async (
       return;
     }
 
-    const tieneAgenteRetencion = await tieneColumna('agente_retencion');
-    const insertSql = tieneAgenteRetencion
-      ? `
-        INSERT INTO clientes (nombre, apellido, email, telefono, direccion, agente_retencion, activo)
-        VALUES ($1, $2, $3, $4, $5, $6, true)
-        RETURNING id_cliente, nombre, apellido, email, telefono, direccion, agente_retencion, activo
-        `
-      : `
-        INSERT INTO clientes (nombre, apellido, email, telefono, direccion, activo)
-        VALUES ($1, $2, $3, $4, $5, true)
-        RETURNING id_cliente, nombre, apellido, email, telefono, direccion, false AS agente_retencion, activo
-        `;
+    const campos = await obtenerCamposCliente();
+    const columnas = ['nombre', 'apellido', 'email', 'telefono', 'direccion'];
+    const valores = ['$1', '$2', '$3', '$4', '$5'];
+    const params: Array<string | number | boolean | null> = [
+      nombre,
+      apellido,
+      email ?? null,
+      telefono ?? null,
+      direccion ?? null,
+    ];
+    let indice = 6;
 
-    const insertParams = tieneAgenteRetencion
-      ? [nombre, apellido, email ?? null, telefono ?? null, direccion ?? null, Boolean(agente_retencion)]
-      : [nombre, apellido, email ?? null, telefono ?? null, direccion ?? null];
+    if (campos.sobrenombre) {
+      columnas.push('sobrenombre');
+      valores.push(`$${indice}`);
+      params.push(sobrenombre ?? null);
+      indice += 1;
+    }
 
-    const { rows } = await pool.query<ClienteRow>(insertSql, insertParams);
+    if (campos.latitud) {
+      columnas.push('latitud');
+      valores.push(`$${indice}`);
+      params.push(toNullableNumber(latitud));
+      indice += 1;
+    }
 
-    res.status(201).json({ ok: true, data: { ...rows[0], codigo: codigoCliente(rows[0].id_cliente) } });
+    if (campos.longitud) {
+      columnas.push('longitud');
+      valores.push(`$${indice}`);
+      params.push(toNullableNumber(longitud));
+      indice += 1;
+    }
+
+    if (campos.agenteRetencion) {
+      columnas.push('agente_retencion');
+      valores.push(`$${indice}`);
+      params.push(Boolean(agente_retencion));
+      indice += 1;
+    }
+
+    const insertSql = `
+      INSERT INTO clientes (${columnas.join(', ')}, activo)
+      VALUES (${valores.join(', ')}, true)
+      RETURNING ${construirSelectCliente(campos)}
+    `;
+
+    const { rows } = await pool.query<ClienteRow>(insertSql, params);
+
+    res.status(201).json({ ok: true, data: normalizarCliente(rows[0]) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al crear cliente' });
   }
@@ -150,12 +225,15 @@ export const actualizarCliente = async (
 ): Promise<void> => {
   try {
     const idCliente = parseId(req.params.id);
-    const { nombre, apellido, email, telefono, direccion, agente_retencion } = req.body as {
+    const { nombre, apellido, email, telefono, direccion, sobrenombre, latitud, longitud, agente_retencion } = req.body as {
       nombre?: string;
       apellido?: string;
       email?: string | null;
       telefono?: string | null;
       direccion?: string | null;
+      sobrenombre?: string | null;
+      latitud?: number | string | null;
+      longitud?: number | string | null;
       agente_retencion?: boolean;
     };
 
@@ -169,24 +247,55 @@ export const actualizarCliente = async (
       return;
     }
 
-    const tieneAgenteRetencion = await tieneColumna('agente_retencion');
-    const updateSql = tieneAgenteRetencion
-      ? `
-        UPDATE clientes
-        SET nombre = $1, apellido = $2, email = $3, telefono = $4, direccion = $5, agente_retencion = $6
-        WHERE id_cliente = $7 AND activo = true
-        RETURNING id_cliente, nombre, apellido, email, telefono, direccion, agente_retencion, activo
-        `
-      : `
-        UPDATE clientes
-        SET nombre = $1, apellido = $2, email = $3, telefono = $4, direccion = $5
-        WHERE id_cliente = $6 AND activo = true
-        RETURNING id_cliente, nombre, apellido, email, telefono, direccion, false AS agente_retencion, activo
-        `;
+    const campos = await obtenerCamposCliente();
+    const setParts = [
+      'nombre = $1',
+      'apellido = $2',
+      'email = $3',
+      'telefono = $4',
+      'direccion = $5',
+    ];
+    const updateParams: Array<string | number | boolean | null> = [
+      nombre,
+      apellido,
+      email ?? null,
+      telefono ?? null,
+      direccion ?? null,
+    ];
+    let indice = 6;
 
-    const updateParams = tieneAgenteRetencion
-      ? [nombre, apellido, email ?? null, telefono ?? null, direccion ?? null, Boolean(agente_retencion), idCliente]
-      : [nombre, apellido, email ?? null, telefono ?? null, direccion ?? null, idCliente];
+    if (campos.sobrenombre) {
+      setParts.push(`sobrenombre = $${indice}`);
+      updateParams.push(sobrenombre ?? null);
+      indice += 1;
+    }
+
+    if (campos.latitud) {
+      setParts.push(`latitud = $${indice}`);
+      updateParams.push(toNullableNumber(latitud));
+      indice += 1;
+    }
+
+    if (campos.longitud) {
+      setParts.push(`longitud = $${indice}`);
+      updateParams.push(toNullableNumber(longitud));
+      indice += 1;
+    }
+
+    if (campos.agenteRetencion) {
+      setParts.push(`agente_retencion = $${indice}`);
+      updateParams.push(Boolean(agente_retencion));
+      indice += 1;
+    }
+
+    updateParams.push(idCliente);
+
+    const updateSql = `
+      UPDATE clientes
+      SET ${setParts.join(', ')}
+      WHERE id_cliente = $${indice} AND activo = true
+      RETURNING ${construirSelectCliente(campos)}
+    `;
 
     const { rows } = await pool.query<ClienteRow>(updateSql, updateParams);
 
@@ -195,7 +304,7 @@ export const actualizarCliente = async (
       return;
     }
 
-    res.json({ ok: true, data: { ...rows[0], codigo: codigoCliente(rows[0].id_cliente) } });
+    res.json({ ok: true, data: normalizarCliente(rows[0]) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar cliente' });
   }
@@ -213,20 +322,13 @@ export const eliminarCliente = async (
       return;
     }
 
-    const tieneAgenteRetencion = await tieneColumna('agente_retencion');
-    const deleteSql = tieneAgenteRetencion
-      ? `
-        UPDATE clientes
-        SET activo = false
-        WHERE id_cliente = $1 AND activo = true
-        RETURNING id_cliente, nombre, apellido, email, telefono, direccion, agente_retencion, activo
-        `
-      : `
-        UPDATE clientes
-        SET activo = false
-        WHERE id_cliente = $1 AND activo = true
-        RETURNING id_cliente, nombre, apellido, email, telefono, direccion, false AS agente_retencion, activo
-        `;
+    const campos = await obtenerCamposCliente();
+    const deleteSql = `
+      UPDATE clientes
+      SET activo = false
+      WHERE id_cliente = $1 AND activo = true
+      RETURNING ${construirSelectCliente(campos)}
+    `;
 
     const { rows } = await pool.query<ClienteRow>(deleteSql, [idCliente]);
 
@@ -235,7 +337,7 @@ export const eliminarCliente = async (
       return;
     }
 
-    res.json({ ok: true, data: { ...rows[0], codigo: codigoCliente(rows[0].id_cliente) } });
+    res.json({ ok: true, data: normalizarCliente(rows[0]) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al eliminar cliente' });
   }

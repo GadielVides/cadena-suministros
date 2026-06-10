@@ -14,6 +14,8 @@ interface Kardex {
   codigo: string
   tipo_movimiento: string
   cantidad: number
+  costo_unitario?: number | null
+  costo_total?: number | null
   saldo_anterior: number
   saldo_actual: number
   motivo: string
@@ -61,6 +63,7 @@ interface AjusteForm {
 
 const LIMIT = 15
 const EMPTY: AjusteForm = { id_inventario: '', cantidad: '' }
+const formatearImporte = (value?: number | null) => `$${Number(value ?? 0).toFixed(2)}`
 
 export function KardexPage() {
   const qc = useQueryClient()
@@ -228,6 +231,8 @@ export function KardexPage() {
       </span>
     )},
     { key: 'cantidad', label: 'Cantidad', render: (r) => <span className="text-white">{r.cantidad}</span> },
+    { key: 'costo_unitario', label: 'Costo unitario', render: (r) => <span className="text-white/85">{r.costo_unitario !== null && r.costo_unitario !== undefined ? formatearImporte(r.costo_unitario) : '—'}</span> },
+    { key: 'costo_total', label: 'Costo total', render: (r) => <span className="text-white/85">{r.costo_total !== null && r.costo_total !== undefined ? formatearImporte(r.costo_total) : '—'}</span> },
     { key: 'saldo_anterior', label: 'Saldo ant.' },
     { key: 'saldo_actual', label: 'Existencia Final' },
     { key: 'created_at', label: 'Fecha', render: (r) => <span className="text-white/60">{new Date(r.created_at).toLocaleString()}</span> },
@@ -269,7 +274,7 @@ export function KardexPage() {
                 value={searchTerm}
                 onChange={(e) => handleSearchChange(e.target.value)}
                 onFocus={() => { setShowSuggestions(true); updateDropdownPos() }}
-                placeholder="Codigo del producto o nombre"
+                placeholder="Código del producto o nombre"
                 className="w-full glass-btn text-white placeholder:text-white/30 pl-9 pr-10 py-2.5 text-sm outline-none focus:border-[#6A11CB]/60"
               />
               {(searchTerm || selectedProduct) && (
@@ -337,7 +342,7 @@ export function KardexPage() {
 
       {canSearch && (
         <div className="flex items-center justify-between mt-4">
-          <p className="text-white/50 text-sm">Pagina {page} de {totalPages} · {total} movimientos</p>
+          <p className="text-white/50 text-sm">Página {page} de {totalPages} · {total} movimientos</p>
           <div className="flex gap-2">
             <GlassButton variant="glass" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}>Anterior</GlassButton>
             <GlassButton variant="glass" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>Siguiente</GlassButton>

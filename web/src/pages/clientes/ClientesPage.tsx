@@ -5,7 +5,9 @@ import { PageTitle } from '../../components/ui/PageTitle'
 import { GlassButton } from '../../components/ui/GlassButton'
 import { GlassModal } from '../../components/ui/GlassModal'
 import { ConfirmModal } from '../../components/ui/ConfirmModal'
+import { AddressAutocomplete } from '../../components/ui/AddressAutocomplete'
 import { DataTable, Column } from '../../components/ui/DataTable'
+import type { NominatimResult } from '../../services/nominatim.service'
 import api from '../../api/axios'
 
 interface Cliente {
@@ -15,6 +17,9 @@ interface Cliente {
   email: string | null
   telefono: string | null
   direccion: string | null
+  sobrenombre: string | null
+  latitud: number | null
+  longitud: number | null
   agente_retencion: boolean
   codigo?: string
 }
@@ -25,10 +30,31 @@ interface ClienteForm {
   email: string
   telefono: string
   direccion: string
+  sobrenombre: string
+  latitud: string
+  longitud: string
   agente_retencion: boolean
 }
 
-const EMPTY: ClienteForm = { nombre: '', apellido: '', email: '', telefono: '', direccion: '', agente_retencion: false }
+const EMPTY: ClienteForm = {
+  nombre: '',
+  apellido: '',
+  email: '',
+  telefono: '',
+  direccion: '',
+  sobrenombre: '',
+  latitud: '',
+  longitud: '',
+  agente_retencion: false,
+}
+
+const formatCoords = (latitud: number | null, longitud: number | null) => {
+  if (latitud == null || longitud == null) {
+    return '—'
+  }
+
+  return `${latitud.toFixed(6)}, ${longitud.toFixed(6)}`
+}
 
 export function ClientesPage() {
   const qc = useQueryClient()
@@ -46,12 +72,15 @@ export function ClientesPage() {
     mutationFn: (f: ClienteForm) => {
       const payload = {
         nombre: f.nombre,
-        apellido: f.apellido,
-        email: f.email || null,
-        telefono: f.telefono || null,
-        direccion: f.direccion || null,
-        agente_retencion: f.agente_retencion,
-      }
+      apellido: f.apellido,
+      email: f.email || null,
+      telefono: f.telefono || null,
+      direccion: f.direccion || null,
+      sobrenombre: f.sobrenombre || null,
+      latitud: f.latitud.trim() ? Number(f.latitud) : null,
+      longitud: f.longitud.trim() ? Number(f.longitud) : null,
+      agente_retencion: f.agente_retencion,
+    }
       return modal.editing ? api.put(`/clientes/${modal.editing.id_cliente}`, payload) : api.post('/clientes', payload)
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['clientes'] }); closeModal() },
@@ -72,6 +101,9 @@ export function ClientesPage() {
       email: c.email ?? '',
       telefono: c.telefono ?? '',
       direccion: c.direccion ?? '',
+      sobrenombre: c.sobrenombre ?? '',
+      latitud: c.latitud?.toString() ?? '',
+      longitud: c.longitud?.toString() ?? '',
       agente_retencion: c.agente_retencion,
     })
     setApiError('')
@@ -80,6 +112,22 @@ export function ClientesPage() {
   const closeModal = () => setModal({ open: false, editing: null })
   const set = (k: keyof ClienteForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }))
+
+  const setDirección = (value: string) =>
+    setForm((f) => ({
+      ...f,
+      direccion: value,
+      latitud: '',
+      longitud: '',
+    }))
+
+  const setDirecciónSeleccionada = (result: NominatimResult) =>
+    setForm((f) => ({
+      ...f,
+      direccion: result.display_name,
+      latitud: result.lat,
+      longitud: result.lon,
+    }))
 
   const columns: Column<Cliente>[] = [
         { key: 'nombre', label: 'Cliente', render: (r) => (
@@ -91,14 +139,24 @@ export function ClientesPage() {
       </div>
     )},
     { key: 'email', label: 'Email', render: (r) => <span className="text-white/70">{r.email ?? '—'}</span> },
-    { key: 'telefono', label: 'Telefono', render: (r) => <span className="text-white/70">{r.telefono ?? '—'}</span> },
-    { key: 'direccion', label: 'Direccion', render: (r) => <span className="text-white/60">{r.direccion ?? '—'}</span> },
+    { key: 'telefono', label: 'Teléfono', render: (r) => <span className="text-white/70">{r.telefono ?? '—'}</span> },
+    {
+      key: 'ubicacion',
+      label: 'Ubicacion',
+      render: (r) => (
+        <div className="space-y-1">
+          <p className="text-white/80 font-medium">{r.sobrenombre ?? '—'}</p>
+          <p className="text-white/60">{r.direccion ?? '—'}</p>
+          <p className="text-xs text-[#A29BFE]">{formatCoords(r.latitud, r.longitud)}</p>
+        </div>
+      ),
+    },
   ]
 
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <PageTitle title="Clientes" subtitle="Gestion de clientes" />
+        <PageTitle title="Clientes" subtitle="Gestión de clientes" />
         <GlassButton variant="primary" onClick={openCreate}>
           <Plus size={15} strokeWidth={1.5} /> Nuevo cliente
         </GlassButton>
@@ -140,13 +198,51 @@ export function ClientesPage() {
               <input type="email" value={form.email} onChange={set('email')} className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none" />
             </div>
             <div>
-              <label className="text-white/70 text-sm font-medium block mb-1.5">Telefono</label>
+              <label className="text-white/70 text-sm font-medium block mb-1.5">Teléfono</label>
               <input value={form.telefono} onChange={set('telefono')} className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none" />
             </div>
           </div>
           <div>
-            <label className="text-white/70 text-sm font-medium block mb-1.5">Direccion</label>
-            <textarea value={form.direccion} onChange={set('direccion')} rows={2} className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none resize-none" />
+            <label className="text-white/70 text-sm font-medium block mb-1.5">Sobrenombre</label>
+            <input
+              value={form.sobrenombre}
+              onChange={set('sobrenombre')}
+              placeholder="Ej. La Bodega de Pepe"
+              className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none"
+            />
+          </div>
+          <div>
+            <AddressAutocomplete
+              label="Dirección"
+              value={form.direccion}
+              onChange={setDirección}
+              onSelect={setDirecciónSeleccionada}
+              placeholder="Busca la dirección en el mapa..."
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="text-white/70 text-sm font-medium block mb-1.5">Latitud</label>
+              <input
+                type="number"
+                step="0.0000001"
+                value={form.latitud}
+                onChange={set('latitud')}
+                placeholder="Opcional"
+                className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none"
+              />
+            </div>
+            <div>
+              <label className="text-white/70 text-sm font-medium block mb-1.5">Longitud</label>
+              <input
+                type="number"
+                step="0.0000001"
+                value={form.longitud}
+                onChange={set('longitud')}
+                placeholder="Opcional"
+                className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none"
+              />
+            </div>
           </div>
           <label className="flex items-center gap-3 text-sm text-white/80">
             <input

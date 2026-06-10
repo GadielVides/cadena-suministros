@@ -569,6 +569,8 @@ export const crearVenta = async (
       }
 
       const saldoActual = esNotaCredito ? saldoAnterior + cantidadSalida : saldoAnterior - cantidadSalida;
+      const costoUnitario = toNullableNumber(item.costo_unitario) ?? 0;
+      const costoTotal = roundMoney(cantidadSalida * costoUnitario);
 
       const subtotal = esNotaCredito ? roundMoney(-calcularSubtotal(cantidadSalida, item.precio_unitario)) : calcularSubtotal(cantidadSalida, item.precio_unitario);
 
@@ -609,9 +611,11 @@ export const crearVenta = async (
           referencia_id,
           tercero_tipo,
           tercero_nombre,
-          sucursal_nombre
+          sucursal_nombre,
+          costo_unitario,
+          costo_total
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Cliente', $10, $11)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
         `,
         [
           inventarioResult.rows[0].id_inventario,
@@ -623,8 +627,11 @@ export const crearVenta = async (
           req.usuario.id_usuario,
           esNotaCredito ? 'nota_credito' : 'venta',
           venta.id_venta,
+          'Cliente',
           terceroNombre,
           sucursalNombre,
+          costoUnitario,
+          costoTotal,
         ]
       );
     }
@@ -924,6 +931,8 @@ export const cancelarVenta = async (
       }
 
       const saldoActual = saldoAnterior + cantidadEntrada;
+      const costoUnitario = toNullableNumber(item.costo_unitario) ?? 0;
+      const costoTotal = roundMoney(cantidadEntrada * costoUnitario);
 
       await client.query(
         'UPDATE inventario SET cantidad = $1 WHERE id_inventario = $2',
@@ -944,19 +953,27 @@ export const cancelarVenta = async (
           referencia_id,
           tercero_tipo,
           tercero_nombre,
-          sucursal_nombre
+          sucursal_nombre,
+          costo_unitario,
+          costo_total
         )
-        VALUES ($1, 'entrada', $2, $3, $4, 'ajuste', $5, 'venta', $6, 'Cliente', $7, $8)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
         `,
         [
           inventarioResult.rows[0].id_inventario,
+          'entrada',
           cantidadEntrada,
           saldoAnterior,
           saldoActual,
+          'ajuste',
           req.usuario.id_usuario,
+          'venta',
           idVenta,
+          'Cliente',
           terceroNombre,
           sucursalNombre,
+          costoUnitario,
+          costoTotal,
         ]
       );
     }

@@ -23,6 +23,10 @@ interface Cliente {
   id_cliente: number
   nombre: string
   apellido: string
+  direccion: string | null
+  sobrenombre: string | null
+  latitud: number | null
+  longitud: number | null
   agente_retencion: boolean
 }
 
@@ -132,7 +136,7 @@ export function POSPage() {
     [productos, search]
   )
   const filteredClientes = useMemo(
-    () => clientes.filter((c) => `${c.nombre} ${c.apellido}`.toLowerCase().includes(clienteSearch.toLowerCase())),
+    () => clientes.filter((c) => `${c.nombre} ${c.apellido} ${c.sobrenombre ?? ''} ${c.direccion ?? ''}`.toLowerCase().includes(clienteSearch.toLowerCase())),
     [clientes, clienteSearch]
   )
   const clienteSeleccionado = useMemo(
@@ -150,6 +154,17 @@ export function POSPage() {
       setClienteDropdownOpen(false)
     }
   }, [checkout.tipo_documento, ventaOrigenSeleccionada])
+
+  const aplicarClienteCheckout = (cliente: Cliente | null) => {
+    setCheckout((s) => ({
+      ...s,
+      id_cliente: cliente ? String(cliente.id_cliente) : '',
+      direccion_entrega: cliente?.direccion ?? '',
+      latitud: cliente?.latitud ?? null,
+      longitud: cliente?.longitud ?? null,
+      lugar_legible: cliente ? (cliente.sobrenombre ?? cliente.direccion ?? null) : null,
+    }))
+  }
 
   const totalBase = useMemo(
     () => roundMoney(cart.reduce((sum, i) => sum + i.precio_venta * i.cantidad, 0)),
@@ -410,13 +425,13 @@ export function POSPage() {
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
-                        setCheckout((s) => ({ ...s, id_cliente: String(c.id_cliente) }))
+                        aplicarClienteCheckout(c)
                         setClienteSearch(`${c.nombre} ${c.apellido}`)
                         setClienteDropdownOpen(false)
                       }}
                       className="flex w-full items-center justify-between px-4 py-3 text-left text-sm text-white/80 hover:bg-white/8"
                     >
-                      <span>{c.nombre} {c.apellido}</span>
+                      <span>{c.nombre} {c.apellido}{c.sobrenombre ? ` - ${c.sobrenombre}` : ''}</span>
                       {c.agente_retencion ? <span className="text-xs text-[#A29BFE]">Agente</span> : null}
                     </button>
                   ))}
@@ -449,11 +464,16 @@ export function POSPage() {
                 value={checkout.documento_origen_id}
                 onChange={(e) => setCheckout((s) => {
                   const ventaOrigen = ventasOrigen.find((v) => String(v.id_venta) === e.target.value) ?? null
+                  const clienteOrigen = ventaOrigen ? clientes.find((c) => c.id_cliente === ventaOrigen.id_cliente) ?? null : null
                   return {
                     ...s,
                     documento_origen_id: e.target.value,
                     id_cliente: ventaOrigen ? String(ventaOrigen.id_cliente) : s.id_cliente,
                     id_sucursal: ventaOrigen ? String(ventaOrigen.id_sucursal) : s.id_sucursal,
+                    direccion_entrega: clienteOrigen?.direccion ?? '',
+                    latitud: clienteOrigen?.latitud ?? null,
+                    longitud: clienteOrigen?.longitud ?? null,
+                    lugar_legible: clienteOrigen ? (clienteOrigen.sobrenombre ?? clienteOrigen.direccion ?? null) : null,
                   }
                 })}
                 className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none"
@@ -498,7 +518,7 @@ export function POSPage() {
           </div>
 
           {checkout.tipo_documento !== 'nce' ? (
-            <AddressAutocomplete
+              <AddressAutocomplete
               label="Direccion de entrega"
               required
               value={checkout.direccion_entrega}

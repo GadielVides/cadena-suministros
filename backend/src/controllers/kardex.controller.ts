@@ -8,6 +8,8 @@ interface KardexRow {
   id_inventario: number;
   tipo_movimiento: string;
   cantidad: number;
+  costo_unitario?: number | string | null;
+  costo_total?: number | string | null;
   saldo_anterior: number;
   saldo_actual: number;
   motivo: string;
@@ -36,12 +38,16 @@ interface InventarioSaldoRow {
 
 const normalizeKardexRow = (row: KardexRow): KardexRow => {
   const idProducto = toNullableNumber(row.id_producto) ?? row.id_producto;
+  const costoUnitario = toNullableNumber(row.costo_unitario);
+  const costoTotal = toNullableNumber(row.costo_total);
 
   return {
     ...row,
     id_kardex: toNullableNumber(row.id_kardex) ?? row.id_kardex,
     id_inventario: toNullableNumber(row.id_inventario) ?? row.id_inventario,
     cantidad: toNullableNumber(row.cantidad) ?? 0,
+    costo_unitario: costoUnitario,
+    costo_total: costoTotal ?? (costoUnitario !== null ? Number((costoUnitario * (toNullableNumber(row.cantidad) ?? 0)).toFixed(2)) : null),
     saldo_anterior: toNullableNumber(row.saldo_anterior) ?? 0,
     saldo_actual: toNullableNumber(row.saldo_actual) ?? 0,
     id_usuario: toNullableNumber(row.id_usuario) ?? row.id_usuario,
@@ -68,12 +74,29 @@ const parseText = (value: string | string[] | undefined): string => {
   return rawValue ? rawValue.trim() : '';
 };
 
-const buildKardexSelect = (includeContext: boolean): string => `
+const columnasExisten = async (tabla: string, columnas: string[]): Promise<boolean> => {
+  const { rows } = await pool.query<{ count: string }>(
+    `
+    SELECT COUNT(*)::text AS count
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = $1
+      AND column_name = ANY($2::text[])
+    `,
+    [tabla, columnas]
+  );
+
+  return Number(rows[0]?.count ?? '0') === columnas.length;
+};
+
+const buildKardexSelect = (includeContext: boolean, includeCosto: boolean): string => `
       SELECT
         k.id_kardex,
         k.id_inventario,
         k.tipo_movimiento,
         k.cantidad,
+        ${includeCosto ? 'k.costo_unitario,' : 'NULL::numeric AS costo_unitario,'}
+        ${includeCosto ? 'k.costo_total,' : 'NULL::numeric AS costo_total,'}
         k.saldo_anterior,
         k.saldo_actual,
         k.motivo,
@@ -107,6 +130,7 @@ export const listarKardex = async (
     const idBodega = parseId(req.query.id_bodega as string | string[] | undefined);
     const idProducto = parseId(req.query.id_producto as string | string[] | undefined);
     const q = parseText(req.query.q as string | string[] | undefined);
+    const tieneCosto = await columnasExisten('kardex', ['costo_unitario', 'costo_total']);
 
     const where: string[] = [];
     const params: Array<number | string> = [];
@@ -149,7 +173,7 @@ export const listarKardex = async (
     try {
       const result = await pool.query<KardexRow>(
         `
-        ${buildKardexSelect(true)}
+        ${buildKardexSelect(true, tieneCosto)}
         ${whereSql}
         ORDER BY k.id_kardex DESC
         LIMIT $${params.length + 1} OFFSET $${params.length + 2}
@@ -166,7 +190,7 @@ export const listarKardex = async (
 
       const fallback = await pool.query<KardexRow>(
         `
-        ${buildKardexSelect(false)}
+        ${buildKardexSelect(false, tieneCosto)}
         ${whereSql}
         ORDER BY k.id_kardex DESC
         LIMIT $${params.length + 1} OFFSET $${params.length + 2}
@@ -201,11 +225,12 @@ export const listarKardexPorInventario = async (
     }
 
     let rows: KardexRow[] = [];
+    const tieneCosto = await columnasExisten('kardex', ['costo_unitario', 'costo_total']);
 
     try {
       const result = await pool.query<KardexRow>(
         `
-        ${buildKardexSelect(true)}
+        ${buildKardexSelect(true, tieneCosto)}
         WHERE k.id_inventario = $1
         ORDER BY k.id_kardex DESC
         `,
@@ -221,7 +246,7 @@ export const listarKardexPorInventario = async (
 
       const fallback = await pool.query<KardexRow>(
         `
-        ${buildKardexSelect(false)}
+        ${buildKardexSelect(false, tieneCosto)}
         WHERE k.id_inventario = $1
         ORDER BY k.id_kardex DESC
         `,
@@ -290,6 +315,8 @@ export const crearAjusteKardex = async (
     }
 
     const saldoActual = saldoAnterior + cantidadAjuste;
+    const costoUnitario = null;
+    const costoTotal = null;
 
     const ubicacionResult = await client.query<{ sucursal_nombre: string }>(
       `
@@ -317,6 +344,8 @@ export const crearAjusteKardex = async (
         cantidad,
         saldo_anterior,
         saldo_actual,
+        costo_unitario,
+        costo_total,
         motivo,
         id_usuario,
         referencia_tipo,
@@ -325,11 +354,11 @@ export const crearAjusteKardex = async (
         tercero_nombre,
         sucursal_nombre
       )
-      VALUES ($1, 'ajuste', $2, $3, $4, 'ajuste', $5, 'ajuste', NULL, 'Sistema', 'Ajuste manual', $6)
-      RETURNING id_kardex, id_inventario, tipo_movimiento, cantidad, saldo_anterior, saldo_actual, motivo, id_usuario, created_at,
+      VALUES ($1, 'ajuste', $2, $3, $4, $5, $6, 'ajuste', $7, 'ajuste', NULL, 'Sistema', 'Ajuste manual', $8)
+      RETURNING id_kardex, id_inventario, tipo_movimiento, cantidad, costo_unitario, costo_total, saldo_anterior, saldo_actual, motivo, id_usuario, created_at,
                 referencia_tipo, referencia_id, tercero_tipo, tercero_nombre, sucursal_nombre
       `,
-      [id_inventario, cantidadAjuste, saldoAnterior, saldoActual, req.usuario.id_usuario, sucursalNombre]
+      [id_inventario, cantidadAjuste, saldoAnterior, saldoActual, costoUnitario, costoTotal, req.usuario.id_usuario, sucursalNombre]
     );
 
     await client.query('COMMIT');

@@ -48,7 +48,9 @@ ADD COLUMN referencia_tipo TEXT,
 ADD COLUMN referencia_id INTEGER,
 ADD COLUMN tercero_tipo TEXT,
 ADD COLUMN tercero_nombre TEXT,
-ADD COLUMN sucursal_nombre TEXT;
+ADD COLUMN sucursal_nombre TEXT,
+ADD COLUMN IF NOT EXISTS costo_unitario NUMERIC(12,2),
+ADD COLUMN IF NOT EXISTS costo_total NUMERIC(12,2);
 
 -- Migration: add document type and tax breakdown to ventas
 -- Run this in Supabase after the ventas backend update.
@@ -64,7 +66,10 @@ ADD COLUMN cliente_agente_retencion BOOLEAN NOT NULL DEFAULT false;
 -- Migration: add retention flag to clientes
 -- Run this in Supabase after the clientes backend update.
 ALTER TABLE clientes
-ADD COLUMN agente_retencion BOOLEAN NOT NULL DEFAULT false;
+ADD COLUMN IF NOT EXISTS agente_retencion BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN IF NOT EXISTS sobrenombre TEXT,
+ADD COLUMN IF NOT EXISTS latitud NUMERIC(10,7),
+ADD COLUMN IF NOT EXISTS longitud NUMERIC(10,7);
 
 -- Migration: preserve the exact emission datetime for ventas
 -- Run this in Supabase after confirming that ventas.fecha is currently a DATE column.

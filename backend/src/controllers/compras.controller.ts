@@ -257,6 +257,8 @@ const aplicarRecepcionCompra = async (
     }
 
     const saldoActual = saldoAnterior + cantidad;
+    const costoUnitario = toNullableNumber(item.precio_unitario);
+    const costoTotal = costoUnitario !== null ? Number((cantidad * costoUnitario).toFixed(2)) : null;
 
     await client.query(
       'UPDATE inventario SET cantidad = $1 WHERE id_inventario = $2',
@@ -277,19 +279,27 @@ const aplicarRecepcionCompra = async (
         referencia_id,
         tercero_tipo,
         tercero_nombre,
-        sucursal_nombre
+        sucursal_nombre,
+        costo_unitario,
+        costo_total
       )
-      VALUES ($1, 'entrada', $2, $3, $4, 'compra', $5, 'compra', $6, 'Proveedor', $7, $8)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
       `,
       [
         inventarioResult.rows[0].id_inventario,
+        'entrada',
         cantidad,
         saldoAnterior,
         saldoActual,
+        'compra',
         idUsuario,
+        'compra',
         idCompra,
+        'Proveedor',
         terceroNombre,
         sucursalNombre,
+        costoUnitario,
+        costoTotal,
       ]
     );
   }
