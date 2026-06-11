@@ -55,7 +55,7 @@ export function Sidebar() {
     <motion.aside
       animate={{ width: sidebarOpen ? 240 : 76 }}
       transition={{ duration: 0.25, ease: 'easeInOut' }}
-      className={`relative flex-shrink-0 h-screen glass-card rounded-none rounded-r-[24px] flex flex-col z-20 ${sidebarOpen ? 'overflow-hidden' : 'overflow-visible items-center py-4 gap-2'}`}
+      className={`fixed md:relative inset-y-0 left-0 flex-shrink-0 h-screen glass-card rounded-none rounded-r-[24px] flex flex-col z-40 md:z-20 transition-transform duration-300 md:translate-x-0 ${sidebarOpen ? 'translate-x-0 overflow-hidden' : '-translate-x-full md:translate-x-0 overflow-visible items-center py-4 gap-2'}`}
     >
       <div className={`${sidebarOpen ? 'border-b border-white/10 flex items-center justify-between px-4 py-5' : 'flex flex-col items-center w-full px-0'}`}>
         {sidebarOpen ? (

@@ -148,8 +148,6 @@ const getTipoDocumentoLabel = (tipo: TipoDocumentoCompra) => {
   return tipo === 'fcf' ? 'Factura Consumidor Final' : 'Crédito Fiscal'
 }
 
-const getCondicionPagoLabel = (condicion: CondicionPago) => (condicion === 'credito' ? 'Crédito' : 'Contado')
-
 const getTerminoCreditoLabel = (termino: TerminoCredito) => {
   switch (termino) {
     case 'credito_30_dias':
@@ -396,10 +394,6 @@ export function CompraFormPage() {
         tipo_compra: tipoInferido ?? current.tipo_compra,
       }
     })
-  }
-
-  const getProveedorNombre = (idProveedor: number) => {
-    return proveedores.find((proveedor) => proveedor.id_proveedor === idProveedor)?.nombre ?? '—'
   }
 
   const buildPayload = (current: CompraForm) => ({

@@ -57,8 +57,6 @@ interface VentaDetalle extends Venta {
 
 const LIMIT = 10
 
-const roundMoney = (value: number): number => Number(value.toFixed(2))
-
 const formatearFechaVenta = (value: string) => {
   const fecha = new Date(value)
 

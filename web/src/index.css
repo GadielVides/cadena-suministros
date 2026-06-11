@@ -351,8 +351,8 @@
 
   /* Icon colors in light mode */
   .light svg { color: #6A11CB; }
-  .light .text-\[#A29BFE\] { color: #6A11CB !important; }
-  .light .text-\[#2575FC\] { color: #2575FC !important; }
+  .light [class~="text-[#A29BFE]"] { color: #6A11CB !important; }
+  .light [class~="text-[#2575FC]"] { color: #2575FC !important; }
 
   /* Sidebar text in light mode */
   .light .sidebar-item { color: rgba(15,12,41,0.65); }
@@ -492,5 +492,46 @@
   .light .badge,
   .light [class*="badge"] {
     filter: saturate(0.8) brightness(0.9);
+  }
+
+  @media (max-width: 640px) {
+    .glass-card-3d {
+      border-radius: 18px;
+      padding: 1rem;
+    }
+
+    .glass-card-inset-3d {
+      border-radius: 16px;
+      padding: 1rem;
+    }
+
+    main > div > .flex.items-center.justify-between.mb-6,
+    main > div > .flex.items-center.justify-between.mb-4 {
+      align-items: stretch;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    main > div > .flex.items-center.justify-between.mb-6 > button,
+    main > div > .flex.items-center.justify-between.mb-6 > a,
+    main > div > .flex.items-center.justify-between.mb-4 > button,
+    main > div > .flex.items-center.justify-between.mb-4 > a {
+      width: 100%;
+    }
+
+    [role="dialog"] .grid.grid-cols-2,
+    [role="dialog"] .grid.grid-cols-3,
+    [role="dialog"] .grid.grid-cols-4,
+    .fixed.inset-0.z-50 .grid.grid-cols-2,
+    .fixed.inset-0.z-50 .grid.grid-cols-3,
+    .fixed.inset-0.z-50 .grid.grid-cols-4 {
+      grid-template-columns: minmax(0, 1fr) !important;
+    }
+
+    .fixed.inset-0.z-50 .flex.gap-3.pt-1,
+    .fixed.inset-0.z-50 .flex.gap-3.pt-2,
+    .fixed.inset-0.z-50 .flex.gap-3.pt-3 {
+      flex-direction: column;
+    }
   }
 }

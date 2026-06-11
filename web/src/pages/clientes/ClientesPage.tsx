@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Pencil, Trash2, UserCheck } from 'lucide-react'
+import { Plus, Pencil, Trash2, Search, UserCheck } from 'lucide-react'
 import { PageTitle } from '../../components/ui/PageTitle'
 import { GlassButton } from '../../components/ui/GlassButton'
 import { GlassModal } from '../../components/ui/GlassModal'
@@ -62,6 +62,7 @@ export function ClientesPage() {
   const [confirm, setConfirm] = useState<{ open: boolean; item: Cliente | null }>({ open: false, item: null })
   const [form, setForm] = useState<ClienteForm>(EMPTY)
   const [apiError, setApiError] = useState('')
+  const [search, setSearch] = useState('')
 
   const { data: clientes = [], isLoading, error } = useQuery<Cliente[]>({
     queryKey: ['clientes'],
@@ -153,6 +154,19 @@ export function ClientesPage() {
     },
   ]
 
+  const filteredClientes = useMemo(() => {
+    const term = search.trim().toLowerCase()
+
+    if (!term) {
+      return clientes
+    }
+
+    return clientes.filter((cliente) => {
+      const fullName = `${cliente.nombre} ${cliente.apellido}`.toLowerCase()
+      return fullName.includes(term)
+    })
+  }, [clientes, search])
+
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
@@ -162,9 +176,21 @@ export function ClientesPage() {
         </GlassButton>
       </div>
 
+      <div className="glass-card !p-3 mb-4">
+        <div className="relative">
+          <Search size={16} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar cliente por nombre..."
+            className="w-full bg-transparent text-white placeholder:text-white/30 pl-9 pr-4 py-2 text-sm outline-none"
+          />
+        </div>
+      </div>
+
       <DataTable
         columns={columns}
-        data={clientes}
+        data={filteredClientes}
         isLoading={isLoading}
         error={error ? 'Error al cargar clientes' : null}
         keyExtractor={(r) => r.id_cliente}

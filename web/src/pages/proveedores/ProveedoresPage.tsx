@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Pencil, Trash2, Factory } from 'lucide-react'
+import { Plus, Pencil, Trash2, Factory, Search } from 'lucide-react'
 import { PageTitle } from '../../components/ui/PageTitle'
 import { GlassButton } from '../../components/ui/GlassButton'
 import { GlassModal } from '../../components/ui/GlassModal'
@@ -33,6 +33,7 @@ export function ProveedoresPage() {
   const [confirm, setConfirm] = useState<{ open: boolean; item: Proveedor | null }>({ open: false, item: null })
   const [form, setForm] = useState<ProveedorForm>(EMPTY)
   const [apiError, setApiError] = useState('')
+  const [search, setSearch] = useState('')
 
   const { data: proveedores = [], isLoading, error } = useQuery<Proveedor[]>({
     queryKey: ['proveedores'],
@@ -94,6 +95,16 @@ export function ProveedoresPage() {
     { key: 'direccion', label: 'Direccion', render: (r) => <span className="text-white/60">{r.direccion ?? '—'}</span> },
   ]
 
+  const filteredProveedores = useMemo(() => {
+    const term = search.trim().toLowerCase()
+
+    if (!term) {
+      return proveedores
+    }
+
+    return proveedores.filter((proveedor) => proveedor.nombre.toLowerCase().includes(term))
+  }, [proveedores, search])
+
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
@@ -103,9 +114,21 @@ export function ProveedoresPage() {
         </GlassButton>
       </div>
 
+      <div className="glass-card !p-3 mb-4">
+        <div className="relative">
+          <Search size={16} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar proveedor por nombre..."
+            className="w-full bg-transparent text-white placeholder:text-white/30 pl-9 pr-4 py-2 text-sm outline-none"
+          />
+        </div>
+      </div>
+
       <DataTable
         columns={columns}
-        data={proveedores}
+        data={filteredProveedores}
         isLoading={isLoading}
         error={error ? 'Error al cargar proveedores' : null}
         keyExtractor={(r) => r.id_proveedor}

@@ -307,19 +307,19 @@ export function POSPage() {
   return (
     <div className="aurora-bg h-screen flex flex-col overflow-hidden">
       <AuroraBg />
-      <header className="h-14 flex items-center justify-between px-6 border-b border-white/10 bg-white/[0.03] backdrop-blur-sm flex-shrink-0">
+      <header className="h-14 flex items-center justify-between gap-2 px-3 sm:px-6 border-b border-white/10 bg-white/[0.03] backdrop-blur-sm flex-shrink-0">
         <Link to="/dashboard" className="glass-btn px-3 py-1.5 flex items-center gap-2 text-sm">
           <ArrowLeft size={16} strokeWidth={1.5} /> Volver
         </Link>
-        <h1 className="text-white font-semibold text-base flex items-center gap-2">
+        <h1 className="text-white font-semibold text-sm sm:text-base flex items-center gap-2 min-w-0">
           <CreditCard size={18} strokeWidth={1.5} className="text-[#A29BFE]" />
-          POS - Punto de Venta
+          <span className="truncate">POS - Punto de Venta</span>
         </h1>
-        <div className="w-24" />
+        <div className="hidden sm:block w-24" />
       </header>
 
-      <div className="flex-1 flex gap-4 p-4 overflow-hidden">
-        <div className="flex-1 flex flex-col gap-3 min-w-0">
+      <div className="flex-1 flex flex-col lg:flex-row gap-4 p-3 sm:p-4 overflow-hidden">
+        <div className="flex-1 flex flex-col gap-3 min-w-0 min-h-0">
           <GlassCard className="!p-3" animate={false}>
             <div className="relative">
               <Search size={16} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
@@ -351,7 +351,7 @@ export function POSPage() {
           </div>
         </div>
 
-        <GlassCard className="w-80 flex-shrink-0 flex flex-col !p-0 overflow-hidden" animate={false}>
+        <GlassCard className="w-full lg:w-80 max-h-[42vh] lg:max-h-none flex-shrink-0 flex flex-col !p-0 overflow-hidden" animate={false}>
           <div className="px-4 py-3 border-b border-white/10">
             <h2 className="text-white font-semibold text-sm">Carrito ({cart.length})</h2>
           </div>

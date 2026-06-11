@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, Pencil, Boxes } from 'lucide-react'
+import { Plus, Pencil, Boxes, Search } from 'lucide-react'
 import { PageTitle } from '../../components/ui/PageTitle'
 import { GlassButton } from '../../components/ui/GlassButton'
 import { GlassModal } from '../../components/ui/GlassModal'
@@ -22,8 +22,14 @@ interface Inventario {
 interface Opcion {
   id_bodega?: number
   id_producto?: number
+  id_categoria?: number
   nombre: string
   codigo?: string
+}
+
+interface Categoria {
+  id_categoria: number
+  nombre: string
 }
 
 interface InvForm {
@@ -40,6 +46,10 @@ export function InventarioPage() {
   const [modal, setModal] = useState<{ open: boolean; editing: Inventario | null }>({ open: false, editing: null })
   const [form, setForm] = useState<InvForm>(EMPTY)
   const [apiError, setApiError] = useState('')
+  const [search, setSearch] = useState('')
+  const [categoriaFilter, setCategoriaFilter] = useState('')
+  const [bodegaFilter, setBodegaFilter] = useState('')
+  const [cantidadOrder, setCantidadOrder] = useState<'none' | 'asc' | 'desc'>('none')
 
   const { data: inventario = [], isLoading, error } = useQuery<Inventario[]>({
     queryKey: ['inventario'],
@@ -57,6 +67,11 @@ export function InventarioPage() {
       const { data } = await api.get('/productos?pagina=1&limite=500')
       return data.data ?? []
     },
+  })
+
+  const { data: categorias = [] } = useQuery<Categoria[]>({
+    queryKey: ['categorias', 'for-inventario-filter'],
+    queryFn: async () => { const { data } = await api.get('/categorias'); return data.data ?? [] },
   })
 
   const save = useMutation({
@@ -111,6 +126,29 @@ export function InventarioPage() {
     { key: 'stock_maximo', label: 'Stock maximo' },
   ]
 
+  const filteredInventario = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    const idCategoria = categoriaFilter ? Number(categoriaFilter) : null
+    const idBodega = bodegaFilter ? Number(bodegaFilter) : null
+
+    const filtered = inventario.filter((item) => {
+      const producto = productos.find((p) => p.id_producto === item.id_producto)
+      const matchesSearch = !term || item.producto_nombre.toLowerCase().includes(term)
+      const matchesCategoria = !idCategoria || producto?.id_categoria === idCategoria
+      const matchesBodega = !idBodega || item.id_bodega === idBodega
+
+      return matchesSearch && matchesCategoria && matchesBodega
+    })
+
+    if (cantidadOrder === 'none') {
+      return filtered
+    }
+
+    return [...filtered].sort((a, b) => (
+      cantidadOrder === 'asc' ? a.cantidad - b.cantidad : b.cantidad - a.cantidad
+    ))
+  }, [bodegaFilter, cantidadOrder, categoriaFilter, inventario, productos, search])
+
   const warning = useMemo(() => modal.editing ? 'La cantidad no se edita aqui. Solo se ajusta stock minimo/maximo.' : '', [modal.editing])
 
   return (
@@ -122,9 +160,60 @@ export function InventarioPage() {
         </GlassButton>
       </div>
 
+      <div className="glass-card !p-4 mb-4 space-y-4">
+        <div>
+          <label className="text-white/80 text-sm font-semibold block mb-2 flex items-center gap-2">
+            <Search size={16} strokeWidth={1.5} className="text-[#12C2E9]" />
+            Buscar producto
+          </label>
+          <div className="relative">
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Ingresa nombre del producto"
+              className="w-full bg-[#0F0C29] border border-white/15 rounded-xl text-white placeholder:text-white/40 px-4 py-3 text-sm outline-none transition-all focus:border-white/30 focus:bg-[#0F0C29] focus:shadow-lg focus:shadow-white/10"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <select
+            value={categoriaFilter}
+            onChange={(e) => setCategoriaFilter(e.target.value)}
+            className="glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none"
+          >
+            <option value="">Todas las categorias</option>
+            {categorias.map((categoria) => (
+              <option key={categoria.id_categoria} value={categoria.id_categoria}>{categoria.nombre}</option>
+            ))}
+          </select>
+
+          <select
+            value={bodegaFilter}
+            onChange={(e) => setBodegaFilter(e.target.value)}
+            className="glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none"
+          >
+            <option value="">Todas las bodegas</option>
+            {bodegas.map((bodega) => (
+              <option key={bodega.id_bodega} value={bodega.id_bodega}>{bodega.nombre}</option>
+            ))}
+          </select>
+
+          <select
+            value={cantidadOrder}
+            onChange={(e) => setCantidadOrder(e.target.value as 'none' | 'asc' | 'desc')}
+            className="glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none"
+          >
+            <option value="none">Sin ordenar</option>
+            <option value="asc">Cantidad ascendente</option>
+            <option value="desc">Cantidad descendente</option>
+          </select>
+        </div>
+      </div>
+
       <DataTable
         columns={columns}
-        data={inventario}
+        data={filteredInventario}
         isLoading={isLoading}
         error={error ? 'Error al cargar inventario' : null}
         keyExtractor={(r) => r.id_inventario}

@@ -54,7 +54,7 @@ export function DataTable<T>({
   return (
     <div className="glass-card !p-0 overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[720px] text-sm">
           <thead>
             <tr className="border-b border-white/10">
               {mergedColumns.map((col) => (
@@ -92,7 +92,7 @@ export function DataTable<T>({
                   className="border-b border-white/5 hover:bg-white/[0.03] transition-colors"
                 >
                   {mergedColumns.map((col) => (
-                    <td key={String(col.key)} className={`px-4 py-3 text-white/80 ${col.className ?? ''}`}>
+                    <td key={String(col.key)} className={`px-4 py-3 text-white/80 align-top ${col.className ?? ''}`}>
                       {col.render
                         ? col.render(row)
                         : String((row as Record<string, unknown>)[col.key as string] ?? '—')}

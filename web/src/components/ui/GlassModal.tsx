@@ -21,7 +21,7 @@ export function GlassModal({ open, onClose, title, children, maxWidth = 'max-w-l
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
           {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -38,7 +38,7 @@ export function GlassModal({ open, onClose, title, children, maxWidth = 'max-w-l
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.92, y: 20 }}
             transition={{ duration: 0.25, ease: 'easeOut' }}
-            className={`relative w-full ${maxWidth} glass-card z-10`}
+            className={`relative w-full ${maxWidth} max-h-[calc(100vh-1.5rem)] overflow-y-auto glass-card z-10`}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
