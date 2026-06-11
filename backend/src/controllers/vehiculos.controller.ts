@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
+import { codigoVehiculo } from '../utils/nomenclatura';
 
 interface VehiculoRow {
   id_vehiculo: number;
@@ -8,6 +9,7 @@ interface VehiculoRow {
   modelo: string | null;
   tipo: 'moto' | 'camion' | 'pickup' | 'furgon';
   activo: boolean;
+  codigo?: string;
 }
 
 const tiposVehiculo = new Set(['moto', 'camion', 'pickup', 'furgon']);
@@ -33,7 +35,7 @@ export const listarVehiculos = async (
       `
     );
 
-    res.json({ ok: true, data: rows });
+    res.json({ ok: true, data: rows.map((row) => ({ ...row, codigo: codigoVehiculo(row.id_vehiculo) })) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar vehiculos' });
   }
@@ -65,7 +67,7 @@ export const obtenerVehiculo = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoVehiculo(rows[0].id_vehiculo) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al obtener vehiculo' });
   }
@@ -102,7 +104,7 @@ export const crearVehiculo = async (
       [placa, marca ?? null, modelo ?? null, tipo]
     );
 
-    res.status(201).json({ ok: true, data: rows[0] });
+    res.status(201).json({ ok: true, data: { ...rows[0], codigo: codigoVehiculo(rows[0].id_vehiculo) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al crear vehiculo' });
   }
@@ -151,7 +153,7 @@ export const actualizarVehiculo = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoVehiculo(rows[0].id_vehiculo) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar vehiculo' });
   }
@@ -184,7 +186,7 @@ export const eliminarVehiculo = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoVehiculo(rows[0].id_vehiculo) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al eliminar vehiculo' });
   }

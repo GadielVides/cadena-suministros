@@ -47,27 +47,52 @@ export const actualizarGPS = async (
     return;
   }
 
+  const client = await pool.connect();
+
   try {
-    const { rows } = await pool.query<TrackingGpsRow>(
+    await client.query('BEGIN');
+
+    const updateResult = await client.query<TrackingGpsRow>(
       `
-      INSERT INTO tracking_gps (id_usuario, id_logistica, latitud, longitud, velocidad, bateria)
-      VALUES ($1, $2, $3, $4, $5, $6)
-      ON CONFLICT (id_usuario)
-      DO UPDATE SET
-        id_logistica = EXCLUDED.id_logistica,
-        latitud = EXCLUDED.latitud,
-        longitud = EXCLUDED.longitud,
-        velocidad = EXCLUDED.velocidad,
-        bateria = EXCLUDED.bateria,
-        updated_at = NOW()
+      UPDATE tracking_gps
+      SET id_logistica = $2,
+          latitud = $3,
+          longitud = $4,
+          velocidad = $5,
+          bateria = $6,
+          updated_at = NOW()
+      WHERE id_usuario = $1
       RETURNING id, id_usuario, id_logistica, latitud, longitud, velocidad, bateria, updated_at
       `,
       [req.usuario.id_usuario, id_logistica ?? null, latitud, longitud, velocidad ?? null, bateria ?? null]
     );
 
-    res.json({ ok: true, data: rows[0] });
+    if (updateResult.rows.length > 0) {
+      await client.query('COMMIT');
+      res.json({ ok: true, data: updateResult.rows[0] });
+      return;
+    }
+
+    const insertResult = await client.query<TrackingGpsRow>(
+      `
+      INSERT INTO tracking_gps (id_usuario, id_logistica, latitud, longitud, velocidad, bateria)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING id, id_usuario, id_logistica, latitud, longitud, velocidad, bateria, updated_at
+      `,
+      [req.usuario.id_usuario, id_logistica ?? null, latitud, longitud, velocidad ?? null, bateria ?? null]
+    );
+
+    await client.query('COMMIT');
+    res.json({ ok: true, data: insertResult.rows[0] });
   } catch {
+    await client.query('ROLLBACK');
+    console.error('Error al actualizar GPS', {
+      usuario: req.usuario?.id_usuario,
+      body: req.body,
+    });
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar GPS' });
+  } finally {
+    client.release();
   }
 };
 
@@ -87,7 +112,8 @@ export const listarTrackingGPS = async (
     );
 
     res.json({ ok: true, data: rows });
-  } catch {
+  } catch (error) {
+    console.error('Error al listar tracking GPS', error);
     res.status(500).json({ ok: false, mensaje: 'Error al listar tracking GPS' });
   }
 };
@@ -121,7 +147,8 @@ export const obtenerTrackingGPS = async (
     }
 
     res.json({ ok: true, data: rows[0] });
-  } catch {
+  } catch (error) {
+    console.error('Error al obtener tracking GPS', error);
     res.status(500).json({ ok: false, mensaje: 'Error al obtener tracking GPS' });
   }
 };

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import pool from '../db/pool';
+import { codigoUsuario } from '../utils/nomenclatura';
 
 interface UsuarioRow {
   id_usuario: number;
@@ -10,6 +11,7 @@ interface UsuarioRow {
   apellido: string | null;
   email: string;
   activo: boolean;
+  codigo?: string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -33,7 +35,7 @@ export const listarUsuarios = async (
       `
     );
 
-    res.json({ ok: true, data: rows });
+    res.json({ ok: true, data: rows.map((row) => ({ ...row, codigo: codigoUsuario(row.id_usuario) })) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar usuarios' });
   }
@@ -65,7 +67,7 @@ export const obtenerUsuario = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoUsuario(rows[0].id_usuario) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al obtener usuario' });
   }
@@ -100,7 +102,7 @@ export const crearUsuario = async (
       [nombre, email, hashedPassword, id_rol, id_sucursal ?? null]
     );
 
-    res.status(201).json({ ok: true, data: rows[0] });
+    res.status(201).json({ ok: true, data: { ...rows[0], codigo: codigoUsuario(rows[0].id_usuario) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al crear usuario' });
   }
@@ -144,7 +146,7 @@ export const actualizarUsuario = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoUsuario(rows[0].id_usuario) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar usuario' });
   }
@@ -209,7 +211,7 @@ export const actualizarPassword = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoUsuario(rows[0].id_usuario) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar password' });
   }

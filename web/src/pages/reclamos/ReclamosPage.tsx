@@ -10,6 +10,7 @@ import api from '../../api/axios'
 interface Reclamo {
   id_reclamo: number
   id_pedido: number
+  pedido_codigo?: string
   id_cliente: number
   tipo: string
   descripcion: string
@@ -20,7 +21,7 @@ interface Reclamo {
 }
 
 interface Cliente { id_cliente: number; nombre: string; apellido: string }
-interface Pedido { id_pedido: number }
+interface Pedido { id_pedido: number; codigo?: string }
 
 const TIPOS = ['producto_danado', 'entrega_tardia', 'faltante', 'otro']
 const ESTADOS = ['abierto', 'en_proceso', 'resuelto', 'cerrado']
@@ -90,7 +91,7 @@ export function ReclamosPage() {
         <span className="font-medium text-white">{r.cliente_nombre} {r.cliente_apellido}</span>
       </div>
     )},
-    { key: 'id_pedido', label: 'Pedido', render: (r) => <span className="text-white/70">#{r.id_pedido}</span> },
+    { key: 'id_pedido', label: 'Pedido', render: (r) => <span className="text-white/70">{r.pedido_codigo ?? 'Pedido'}</span> },
     { key: 'tipo', label: 'Tipo', render: (r) => tipoBadge(r.tipo) },
     { key: 'estado', label: 'Estado', render: (r) => estadoBadge(r.estado) },
     { key: 'created_at', label: 'Fecha', render: (r) => <span className="text-white/60">{new Date(r.created_at).toLocaleString()}</span> },
@@ -133,7 +134,7 @@ export function ReclamosPage() {
               <label className="text-white/70 text-sm font-medium block mb-1.5">Pedido *</label>
               <select value={form.id_pedido} onChange={(e) => setForm((f) => ({ ...f, id_pedido: e.target.value }))} required className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
                 <option value="">Selecciona pedido</option>
-                {pedidos.map((p) => <option key={p.id_pedido} value={p.id_pedido}>#{p.id_pedido}</option>)}
+                {pedidos.map((p) => <option key={p.id_pedido} value={p.id_pedido}>{p.codigo ?? 'Pedido'}</option>)}
               </select>
             </div>
             <div>
@@ -162,7 +163,7 @@ export function ReclamosPage() {
         </form>
       </GlassModal>
 
-      <GlassModal open={!!editing} onClose={() => setEditing(null)} title={`Estado reclamo #${editing?.id_reclamo ?? ''}`}>
+      <GlassModal open={!!editing} onClose={() => setEditing(null)} title="Cambiar estado del reclamo">
         <div className="space-y-4">
           <div>
             <label className="text-white/70 text-sm font-medium block mb-1.5">Estado *</label>

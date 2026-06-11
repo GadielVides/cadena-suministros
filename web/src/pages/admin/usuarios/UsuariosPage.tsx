@@ -104,8 +104,8 @@ export function UsuariosPage() {
     onError: (e: unknown) => setPassError((e as { response?: { data?: { mensaje?: string } } })?.response?.data?.mensaje ?? 'Error al actualizar contraseña'),
   })
 
-  const rolNombre = (id: number) => roles.find((r) => r.id_rol === id)?.nombre ?? `#${id}`
-  const sucursalNombre = (id: number | null) => id ? (sucursales.find((s) => s.id_sucursal === id)?.nombre ?? `#${id}`) : '—'
+  const rolNombre = (id: number) => roles.find((r) => r.id_rol === id)?.nombre ?? 'Sin rol'
+  const sucursalNombre = (id: number | null) => id ? (sucursales.find((s) => s.id_sucursal === id)?.nombre ?? 'Sin sucursal') : '—'
 
   const openCreate = () => { setForm(EMPTY); setApiError(''); setModal({ open: true, editing: null }) }
   const openEdit = (u: Usuario) => {
@@ -249,7 +249,7 @@ export function UsuariosPage() {
         </form>
       </GlassModal>
 
-      <GlassModal open={passModal.open} onClose={() => setPassModal({ open: false, item: null })} title={`Cambiar contraseña #${passModal.item?.id_usuario ?? ''}`}>
+      <GlassModal open={passModal.open} onClose={() => setPassModal({ open: false, item: null })} title="Cambiar contraseña">
         <div className="space-y-4">
           <input type="password" value={passForm.current_password} onChange={setPass('current_password')} placeholder="current_password" className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none placeholder:text-white/30" />
           <input type="password" value={passForm.new_password} onChange={setPass('new_password')} placeholder="new_password" className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none placeholder:text-white/30" />

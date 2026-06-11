@@ -1,32 +1,35 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
+import { toNullableNumber } from '../utils/number.utils';
+import { codigoEntrega } from '../utils/nomenclatura';
 
 interface EntregaRow {
-  id_entrega: number;
-  id_logistica: number;
+  id_entrega: number | string;
+  id_logistica: number | string;
   fecha_inicio_ruta: Date | null;
   fecha_entrega: Date | null;
   direccion_destino_real: string | null;
   nombre_receptor: string | null;
   observaciones: string | null;
+  codigo?: string;
 }
 
 interface EntregaFotoRow {
-  id_foto: number;
-  id_entrega: number;
+  id_foto: number | string;
+  id_entrega: number | string;
   url: string;
-  orden: number | null;
+  orden: number | string | null;
   created_at: Date;
 }
 
 interface EntregaCoordenadaRow {
-  id_coordenada: number;
-  id_entrega: number;
-  id_pedido: number;
-  latitud: number;
-  longitud: number;
+  id_coordenada: number | string;
+  id_entrega: number | string;
+  id_pedido: number | string;
+  latitud: number | string;
+  longitud: number | string;
   lugar_legible: string | null;
-  orden: number | null;
+  orden: number | string | null;
   created_at: Date;
 }
 
@@ -40,6 +43,32 @@ const parseId = (value: string | string[] | undefined): number | null => {
   const parsed = Number.parseInt(rawValue, 10);
   return Number.isNaN(parsed) ? null : parsed;
 };
+
+const normalizeEntregaRow = (row: EntregaRow): EntregaRow => ({
+  ...row,
+  id_entrega: toNullableNumber(row.id_entrega) ?? row.id_entrega,
+  id_logistica: toNullableNumber(row.id_logistica) ?? row.id_logistica,
+  codigo: codigoEntrega(toNullableNumber(row.id_entrega) ?? Number(row.id_entrega)),
+});
+
+const normalizeEntregaFotoRow = (row: EntregaFotoRow): EntregaFotoRow => ({
+  ...row,
+  id_foto: toNullableNumber(row.id_foto) ?? row.id_foto,
+  id_entrega: toNullableNumber(row.id_entrega) ?? row.id_entrega,
+  orden: toNullableNumber(row.orden),
+});
+
+const normalizeEntregaCoordenadaRow = (
+  row: EntregaCoordenadaRow
+): EntregaCoordenadaRow => ({
+  ...row,
+  id_coordenada: toNullableNumber(row.id_coordenada) ?? row.id_coordenada,
+  id_entrega: toNullableNumber(row.id_entrega) ?? row.id_entrega,
+  id_pedido: toNullableNumber(row.id_pedido) ?? row.id_pedido,
+  latitud: toNullableNumber(row.latitud) ?? row.latitud,
+  longitud: toNullableNumber(row.longitud) ?? row.longitud,
+  orden: toNullableNumber(row.orden),
+});
 
 export const obtenerEntrega = async (
   req: Request,
@@ -81,8 +110,8 @@ export const obtenerEntrega = async (
     res.json({
       ok: true,
       data: {
-        ...entregaResult.rows[0],
-        fotos: fotosResult.rows,
+        ...normalizeEntregaRow(entregaResult.rows[0]),
+        fotos: fotosResult.rows.map(normalizeEntregaFotoRow),
       },
     });
   } catch {
@@ -118,7 +147,7 @@ export const iniciarEntrega = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: normalizeEntregaRow(rows[0]) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al iniciar entrega' });
   }
@@ -194,7 +223,7 @@ export const completarEntrega = async (
 
     await client.query('COMMIT');
 
-    res.json({ ok: true, data: entregaResult.rows[0] });
+    res.json({ ok: true, data: normalizeEntregaRow(entregaResult.rows[0]) });
   } catch {
     await client.query('ROLLBACK');
     res.status(500).json({ ok: false, mensaje: 'Error al completar entrega' });
@@ -230,7 +259,7 @@ export const subirFotosEntrega = async (
       [idEntrega, url, orden ?? null]
     );
 
-    res.status(201).json({ ok: true, data: rows[0] });
+    res.status(201).json({ ok: true, data: normalizeEntregaFotoRow(rows[0]) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al subir foto' });
   }
@@ -276,7 +305,10 @@ export const guardarCoordenadasEntrega = async (
       [idEntrega, id_pedido, latitud, longitud, lugar_legible ?? null, orden ?? null]
     );
 
-    res.status(201).json({ ok: true, data: rows[0] });
+    res.status(201).json({
+      ok: true,
+      data: normalizeEntregaCoordenadaRow(rows[0]),
+    });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al guardar coordenadas' });
   }

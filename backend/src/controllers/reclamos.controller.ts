@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
+import { codigoReclamo } from '../utils/nomenclatura';
 
 interface ReclamoRow {
   id_reclamo: number;
@@ -15,6 +16,8 @@ interface ReclamoRow {
   cliente_apellido?: string;
   pedido_estado?: string;
   pedido_direccion?: string;
+  pedido_codigo?: string;
+  codigo?: string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -49,7 +52,8 @@ export const listarReclamos = async (
       SELECT r.id_reclamo, r.id_pedido, r.id_cliente, r.id_usuario, r.tipo,
              r.descripcion, r.estado, r.created_at, r.updated_at,
              c.nombre AS cliente_nombre, c.apellido AS cliente_apellido,
-             p.estado AS pedido_estado, p.direccion_entrega AS pedido_direccion
+             p.estado AS pedido_estado, p.direccion_entrega AS pedido_direccion,
+             p.codigo AS pedido_codigo
       FROM reclamos r
       INNER JOIN clientes c ON c.id_cliente = r.id_cliente
       INNER JOIN pedidos p ON p.id_pedido = r.id_pedido
@@ -59,7 +63,13 @@ export const listarReclamos = async (
       [limite, offset]
     );
 
-    res.json({ ok: true, data: rows, total, pagina: safePagina, limite: safeLimite });
+    res.json({
+      ok: true,
+      data: rows.map((row) => ({ ...row, codigo: codigoReclamo(row.id_reclamo) })),
+      total,
+      pagina: safePagina,
+      limite: safeLimite,
+    });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar reclamos' });
   }
@@ -82,7 +92,8 @@ export const obtenerReclamo = async (
       SELECT r.id_reclamo, r.id_pedido, r.id_cliente, r.id_usuario, r.tipo,
              r.descripcion, r.estado, r.created_at, r.updated_at,
              c.nombre AS cliente_nombre, c.apellido AS cliente_apellido,
-             p.estado AS pedido_estado, p.direccion_entrega AS pedido_direccion
+             p.estado AS pedido_estado, p.direccion_entrega AS pedido_direccion,
+             p.codigo AS pedido_codigo
       FROM reclamos r
       INNER JOIN clientes c ON c.id_cliente = r.id_cliente
       INNER JOIN pedidos p ON p.id_pedido = r.id_pedido
@@ -96,7 +107,7 @@ export const obtenerReclamo = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoReclamo(rows[0].id_reclamo) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al obtener reclamo' });
   }
@@ -134,7 +145,7 @@ export const crearReclamo = async (
       [id_pedido, id_cliente, req.usuario.id_usuario, tipo, descripcion]
     );
 
-    res.status(201).json({ ok: true, data: rows[0] });
+    res.status(201).json({ ok: true, data: { ...rows[0], codigo: codigoReclamo(rows[0].id_reclamo) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al crear reclamo' });
   }
@@ -174,7 +185,7 @@ export const actualizarEstadoReclamo = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoReclamo(rows[0].id_reclamo) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar reclamo' });
   }

@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
+import { codigoProducto } from '../utils/nomenclatura';
 
 interface InventarioRow {
   id_inventario: number;
@@ -11,6 +12,7 @@ interface InventarioRow {
   bodega_nombre: string;
   producto_nombre: string;
   producto_descripcion: string | null;
+  codigo?: string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -48,7 +50,7 @@ export const listarInventario = async (
       `
     );
 
-    res.json({ ok: true, data: rows });
+    res.json({ ok: true, data: rows.map((row) => ({ ...row, codigo: codigoProducto(row.id_producto) })) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar inventario' });
   }
@@ -87,7 +89,7 @@ export const listarInventarioPorBodega = async (
       [idBodega]
     );
 
-    res.json({ ok: true, data: rows });
+    res.json({ ok: true, data: rows.map((row) => ({ ...row, codigo: codigoProducto(row.id_producto) })) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar inventario' });
   }
@@ -118,7 +120,7 @@ export const listarStockBajo = async (
       `
     );
 
-    res.json({ ok: true, data: rows });
+    res.json({ ok: true, data: rows.map((row) => ({ ...row, codigo: codigoProducto(row.id_producto) })) });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al listar stock bajo' });
   }
@@ -161,7 +163,7 @@ export const obtenerInventario = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoProducto(rows[0].id_producto) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al obtener inventario' });
   }
@@ -234,7 +236,7 @@ export const crearInventario = async (
 
     await client.query('COMMIT');
 
-    res.status(201).json({ ok: true, data: rows[0] });
+    res.status(201).json({ ok: true, data: { ...rows[0], codigo: codigoProducto(rows[0].id_producto) } });
   } catch {
     await client.query('ROLLBACK');
     res.status(500).json({ ok: false, mensaje: 'Error al crear inventario' });
@@ -279,7 +281,7 @@ export const actualizarInventario = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: { ...rows[0], codigo: codigoProducto(rows[0].id_producto) } });
   } catch {
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar inventario' });
   }

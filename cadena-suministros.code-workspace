@@ -1,0 +1,17 @@
+{
+	"folders": [
+		{
+			"name": "cadena-suministros",
+			"path": "."
+		},
+		{
+			"name": "lib",
+			"path": "../delivery-hermaco/lib"
+		}
+	],
+	"settings": {
+		"files.associations": {
+			"*.css": "postcss"
+		}
+	}
+}

@@ -1,5 +1,7 @@
 import { Request, Response } from 'express';
 import pool from '../db/pool';
+import { toNullableNumber } from '../utils/number.utils';
+import { codigoLogistica, codigoVehiculo } from '../utils/nomenclatura';
 
 interface LogisticaRow {
   id_logistica: number;
@@ -7,6 +9,7 @@ interface LogisticaRow {
   id_repartidor: number;
   id_admin: number;
   id_vehiculo: number;
+  id_entrega: number | null;
   estado: string;
   fecha_creacion: Date;
   repartidor_nombre?: string;
@@ -14,6 +17,10 @@ interface LogisticaRow {
   vehiculo_placa?: string;
   pedido_direccion?: string;
   pedido_estado?: string;
+  pedido_codigo?: string;
+  repartidor_codigo?: string;
+  vehiculo_codigo?: string;
+  codigo?: string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -27,6 +34,18 @@ const parseId = (value: string | string[] | undefined): number | null => {
   return Number.isNaN(parsed) ? null : parsed;
 };
 
+const normalizeLogisticaRow = (row: LogisticaRow): LogisticaRow => ({
+  ...row,
+  id_logistica: toNullableNumber(row.id_logistica) ?? row.id_logistica,
+  id_pedido: toNullableNumber(row.id_pedido) ?? row.id_pedido,
+  id_repartidor: toNullableNumber(row.id_repartidor) ?? row.id_repartidor,
+  id_admin: toNullableNumber(row.id_admin) ?? row.id_admin,
+  id_vehiculo: toNullableNumber(row.id_vehiculo) ?? row.id_vehiculo,
+  id_entrega: toNullableNumber(row.id_entrega),
+  codigo: codigoLogistica(row.id_logistica),
+  vehiculo_codigo: codigoVehiculo(row.id_vehiculo),
+});
+
 export const listarLogistica = async (
   _req: Request,
   res: Response
@@ -36,20 +55,25 @@ export const listarLogistica = async (
       `
       SELECT l.id_logistica, l.id_pedido, l.id_repartidor, l.id_admin, l.id_vehiculo,
              l.estado, l.fecha_creacion,
+             e.id_entrega AS id_entrega,
              u.nombre AS repartidor_nombre, u.apellido AS repartidor_apellido,
+             u.codigo AS repartidor_codigo,
              v.placa AS vehiculo_placa,
              p.direccion_entrega AS pedido_direccion,
-             p.estado AS pedido_estado
+             p.estado AS pedido_estado,
+             p.codigo AS pedido_codigo
       FROM logistica l
       INNER JOIN usuarios u ON u.id_usuario = l.id_repartidor
       INNER JOIN vehiculos v ON v.id_vehiculo = l.id_vehiculo
       INNER JOIN pedidos p ON p.id_pedido = l.id_pedido
+      LEFT JOIN entregas e ON e.id_logistica = l.id_logistica
       ORDER BY l.id_logistica DESC
       `
     );
 
-    res.json({ ok: true, data: rows });
-  } catch {
+    res.json({ ok: true, data: rows.map(normalizeLogisticaRow) });
+  } catch (error) {
+    console.error('Error al listar logistica', error);
     res.status(500).json({ ok: false, mensaje: 'Error al listar logistica' });
   }
 };
@@ -70,14 +94,18 @@ export const obtenerLogistica = async (
       `
       SELECT l.id_logistica, l.id_pedido, l.id_repartidor, l.id_admin, l.id_vehiculo,
              l.estado, l.fecha_creacion,
+             e.id_entrega AS id_entrega,
              u.nombre AS repartidor_nombre, u.apellido AS repartidor_apellido,
+             u.codigo AS repartidor_codigo,
              v.placa AS vehiculo_placa,
              p.direccion_entrega AS pedido_direccion,
-             p.estado AS pedido_estado
+             p.estado AS pedido_estado,
+             p.codigo AS pedido_codigo
       FROM logistica l
       INNER JOIN usuarios u ON u.id_usuario = l.id_repartidor
       INNER JOIN vehiculos v ON v.id_vehiculo = l.id_vehiculo
       INNER JOIN pedidos p ON p.id_pedido = l.id_pedido
+      LEFT JOIN entregas e ON e.id_logistica = l.id_logistica
       WHERE l.id_logistica = $1
       `,
       [idLogistica]
@@ -88,8 +116,9 @@ export const obtenerLogistica = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
-  } catch {
+    res.json({ ok: true, data: normalizeLogisticaRow(rows[0]) });
+  } catch (error) {
+    console.error('Error al obtener logistica', error);
     res.status(500).json({ ok: false, mensaje: 'Error al obtener logistica' });
   }
 };
@@ -146,18 +175,35 @@ export const crearLogistica = async (
       ['en_camino', id_pedido]
     );
 
-    await client.query(
+    const entregaResult = await client.query<{ id_entrega: number }>(
       `
       INSERT INTO entregas (id_logistica, fecha_inicio_ruta, fecha_entrega, direccion_destino_real, nombre_receptor, observaciones)
       VALUES ($1, NULL, NULL, NULL, NULL, NULL)
+      RETURNING id_entrega
       `,
       [logistica.id_logistica]
     );
 
+    await client.query(
+      `
+      UPDATE logistica
+      SET estado = $1
+      WHERE id_logistica = $2
+      `,
+      ['asignado', logistica.id_logistica]
+    );
+
     await client.query('COMMIT');
 
-    res.status(201).json({ ok: true, data: logistica });
-  } catch {
+    res.status(201).json({
+      ok: true,
+      data: normalizeLogisticaRow({
+        ...logistica,
+        id_entrega: entregaResult.rows[0]?.id_entrega ?? null,
+      }),
+    });
+  } catch (error) {
+    console.error('Error al crear logistica', error);
     await client.query('ROLLBACK');
     res.status(500).json({ ok: false, mensaje: 'Error al crear logistica' });
   } finally {
@@ -198,8 +244,9 @@ export const actualizarEstadoLogistica = async (
       return;
     }
 
-    res.json({ ok: true, data: rows[0] });
-  } catch {
+    res.json({ ok: true, data: normalizeLogisticaRow(rows[0]) });
+  } catch (error) {
+    console.error('Error al actualizar logistica', error);
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar logistica' });
   }
 };
@@ -220,6 +267,7 @@ export const listarLogisticaPorRepartidor = async (
       `
       SELECT l.id_logistica, l.id_pedido, l.id_repartidor, l.id_admin, l.id_vehiculo,
              l.estado, l.fecha_creacion,
+             e.id_entrega AS id_entrega,
              u.nombre AS repartidor_nombre, u.apellido AS repartidor_apellido,
              v.placa AS vehiculo_placa,
              p.direccion_entrega AS pedido_direccion,
@@ -228,14 +276,16 @@ export const listarLogisticaPorRepartidor = async (
       INNER JOIN usuarios u ON u.id_usuario = l.id_repartidor
       INNER JOIN vehiculos v ON v.id_vehiculo = l.id_vehiculo
       INNER JOIN pedidos p ON p.id_pedido = l.id_pedido
-      WHERE l.id_repartidor = $1 AND l.estado IN ('asignado', 'en_ruta')
+      LEFT JOIN entregas e ON e.id_logistica = l.id_logistica
+      WHERE l.id_repartidor = $1 AND l.estado IN ('asignado', 'en_camino')
       ORDER BY l.id_logistica DESC
       `,
       [idRepartidor]
     );
 
-    res.json({ ok: true, data: rows });
-  } catch {
+    res.json({ ok: true, data: rows.map(normalizeLogisticaRow) });
+  } catch (error) {
+    console.error('Error al listar logistica por repartidor', error);
     res.status(500).json({ ok: false, mensaje: 'Error al listar logistica' });
   }
 };
