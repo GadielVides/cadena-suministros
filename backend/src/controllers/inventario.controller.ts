@@ -171,6 +171,13 @@ export const crearInventario = async (
   req: Request,
   res: Response
 ): Promise<void> => {
+  if (!req.usuario) {
+    res.status(401).json({ ok: false, mensaje: 'No autenticado' });
+    return;
+  }
+
+  const client = await pool.connect();
+
   try {
     const { id_bodega, id_producto, cantidad, stock_minimo, stock_maximo } =
       req.body as {
@@ -190,7 +197,9 @@ export const crearInventario = async (
     const stockMinimo = stock_minimo ?? 0;
     const stockMaximo = stock_maximo ?? 0;
 
-    const { rows } = await pool.query<InventarioRow>(
+    await client.query('BEGIN');
+
+    const { rows } = await client.query<InventarioRow>(
       `
       INSERT INTO inventario (
         id_bodega,
@@ -205,9 +214,32 @@ export const crearInventario = async (
       [id_bodega, id_producto, cantidadInicial, stockMinimo, stockMaximo]
     );
 
+    if (cantidadInicial > 0) {
+      await client.query(
+        `
+        INSERT INTO kardex (
+          id_inventario,
+          tipo_movimiento,
+          cantidad,
+          saldo_anterior,
+          saldo_actual,
+          motivo,
+          id_usuario
+        )
+        VALUES ($1, 'entrada', $2, 0, $2, 'ajuste', $3)
+        `,
+        [rows[0].id_inventario, cantidadInicial, req.usuario.id_usuario]
+      );
+    }
+
+    await client.query('COMMIT');
+
     res.status(201).json({ ok: true, data: rows[0] });
   } catch {
+    await client.query('ROLLBACK');
     res.status(500).json({ ok: false, mensaje: 'Error al crear inventario' });
+  } finally {
+    client.release();
   }
 };
 

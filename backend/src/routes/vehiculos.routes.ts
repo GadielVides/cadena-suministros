@@ -38,7 +38,7 @@ const router = Router();
  *         application/json:
  *           schema:
  *             type: object
- *             required: [placa]
+ *             required: [placa, tipo]
  *             properties:
  *               placa:
  *                 type: string
@@ -46,6 +46,9 @@ const router = Router();
  *                 type: string
  *               modelo:
  *                 type: string
+ *               tipo:
+ *                 type: string
+ *                 enum: [moto, camion, pickup, furgon]
  *     responses:
  *       '200':
  *         $ref: '#/components/responses/Ok'
@@ -95,7 +98,7 @@ const router = Router();
  *         application/json:
  *           schema:
  *             type: object
- *             required: [placa]
+ *             required: [placa, tipo]
  *             properties:
  *               placa:
  *                 type: string
@@ -103,6 +106,9 @@ const router = Router();
  *                 type: string
  *               modelo:
  *                 type: string
+ *               tipo:
+ *                 type: string
+ *                 enum: [moto, camion, pickup, furgon]
  *     responses:
  *       '200':
  *         $ref: '#/components/responses/Ok'

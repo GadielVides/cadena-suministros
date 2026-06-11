@@ -6,8 +6,11 @@ interface VehiculoRow {
   placa: string;
   marca: string | null;
   modelo: string | null;
+  tipo: 'moto' | 'camion' | 'pickup' | 'furgon';
   activo: boolean;
 }
+
+const tiposVehiculo = new Set(['moto', 'camion', 'pickup', 'furgon']);
 
 const parseId = (value: string | string[] | undefined): number | null => {
   const rawValue = Array.isArray(value) ? value[0] : value;
@@ -23,7 +26,7 @@ export const listarVehiculos = async (
   try {
     const { rows } = await pool.query<VehiculoRow>(
       `
-      SELECT id_vehiculo, placa, marca, modelo, activo
+      SELECT id_vehiculo, placa, marca, modelo, tipo, activo
       FROM vehiculos
       WHERE activo = true
       ORDER BY id_vehiculo
@@ -50,7 +53,7 @@ export const obtenerVehiculo = async (
 
     const { rows } = await pool.query<VehiculoRow>(
       `
-      SELECT id_vehiculo, placa, marca, modelo, activo
+      SELECT id_vehiculo, placa, marca, modelo, tipo, activo
       FROM vehiculos
       WHERE id_vehiculo = $1 AND activo = true
       `,
@@ -73,10 +76,11 @@ export const crearVehiculo = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { placa, marca, modelo } = req.body as {
+    const { placa, marca, modelo, tipo } = req.body as {
       placa?: string;
       marca?: string | null;
       modelo?: string | null;
+      tipo?: string;
     };
 
     if (!placa) {
@@ -84,13 +88,18 @@ export const crearVehiculo = async (
       return;
     }
 
+    if (!tipo || !tiposVehiculo.has(tipo)) {
+      res.status(400).json({ ok: false, mensaje: 'Tipo de vehiculo invalido' });
+      return;
+    }
+
     const { rows } = await pool.query<VehiculoRow>(
       `
-      INSERT INTO vehiculos (placa, marca, modelo, activo)
-      VALUES ($1, $2, $3, true)
-      RETURNING id_vehiculo, placa, marca, modelo, activo
+      INSERT INTO vehiculos (placa, marca, modelo, tipo, activo)
+      VALUES ($1, $2, $3, $4, true)
+      RETURNING id_vehiculo, placa, marca, modelo, tipo, activo
       `,
-      [placa, marca ?? null, modelo ?? null]
+      [placa, marca ?? null, modelo ?? null, tipo]
     );
 
     res.status(201).json({ ok: true, data: rows[0] });
@@ -105,10 +114,11 @@ export const actualizarVehiculo = async (
 ): Promise<void> => {
   try {
     const idVehiculo = parseId(req.params.id);
-    const { placa, marca, modelo } = req.body as {
+    const { placa, marca, modelo, tipo } = req.body as {
       placa?: string;
       marca?: string | null;
       modelo?: string | null;
+      tipo?: string;
     };
 
     if (!idVehiculo) {
@@ -121,14 +131,19 @@ export const actualizarVehiculo = async (
       return;
     }
 
+    if (!tipo || !tiposVehiculo.has(tipo)) {
+      res.status(400).json({ ok: false, mensaje: 'Tipo de vehiculo invalido' });
+      return;
+    }
+
     const { rows } = await pool.query<VehiculoRow>(
       `
       UPDATE vehiculos
-      SET placa = $1, marca = $2, modelo = $3
-      WHERE id_vehiculo = $4 AND activo = true
-      RETURNING id_vehiculo, placa, marca, modelo, activo
+      SET placa = $1, marca = $2, modelo = $3, tipo = $4
+      WHERE id_vehiculo = $5 AND activo = true
+      RETURNING id_vehiculo, placa, marca, modelo, tipo, activo
       `,
-      [placa, marca ?? null, modelo ?? null, idVehiculo]
+      [placa, marca ?? null, modelo ?? null, tipo, idVehiculo]
     );
 
     if (rows.length === 0) {
@@ -159,7 +174,7 @@ export const eliminarVehiculo = async (
       UPDATE vehiculos
       SET activo = false
       WHERE id_vehiculo = $1 AND activo = true
-      RETURNING id_vehiculo, placa, marca, modelo, activo
+      RETURNING id_vehiculo, placa, marca, modelo, tipo, activo
       `,
       [idVehiculo]
     );
