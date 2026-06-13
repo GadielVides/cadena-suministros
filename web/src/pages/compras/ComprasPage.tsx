@@ -406,7 +406,7 @@ export function ComprasPage() {
             <button onClick={() => setDetailId(r.id_compra)} className="glass-btn p-1.5 text-[#A29BFE]" title="Ver detalle">
               <Eye size={14} strokeWidth={1.5} />
             </button>
-            {!['recibida', 'anulada', 'cancelada'].includes(r.estado) && (
+            {!['anulada', 'cancelada'].includes(r.estado) && (
               <button
                 onClick={() => navigate(`/compras/editar/${r.id_compra}`)}
                 className="glass-btn p-1.5 text-sky-300 border-sky-500/20 hover:bg-sky-500/10"

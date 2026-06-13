@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import {
   cancelarCompra,
+  crearCatalogoGastoImportacion,
   crearCompra,
   actualizarCompra,
   listarCompras,
+  listarCatalogoGastosImportacion,
   obtenerCompra,
   recibirCompra,
 } from '../controllers/compras.controller';
@@ -148,6 +150,8 @@ const router = Router();
  */
 
 router.get('/', verificarToken, verificarRol(1, 3), listarCompras);
+router.get('/gastos-importacion/catalogo', verificarToken, verificarRol(1, 3), listarCatalogoGastosImportacion);
+router.post('/gastos-importacion/catalogo', verificarToken, verificarRol(1, 3), crearCatalogoGastoImportacion);
 router.get('/:id', verificarToken, verificarRol(1, 3), obtenerCompra);
 router.post('/', verificarToken, verificarRol(1, 3), crearCompra);
 router.put('/:id', verificarToken, verificarRol(1, 3), actualizarCompra);

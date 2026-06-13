@@ -24,6 +24,10 @@ interface KardexRow {
   tercero_tipo?: string | null;
   tercero_nombre?: string | null;
   sucursal_nombre?: string | null;
+  compra_tipo?: string | null;
+  compra_numero_control?: string | null;
+  compra_numero_importacion?: string | null;
+  venta_numero_control?: string | null;
   codigo?: string;
 }
 
@@ -58,6 +62,10 @@ const normalizeKardexRow = (row: KardexRow): KardexRow => {
     tercero_tipo: row.tercero_tipo ?? null,
     tercero_nombre: row.tercero_nombre ?? null,
     sucursal_nombre: row.sucursal_nombre ?? null,
+    compra_tipo: row.compra_tipo ?? null,
+    compra_numero_control: row.compra_numero_control ?? null,
+    compra_numero_importacion: row.compra_numero_importacion ?? null,
+    venta_numero_control: row.venta_numero_control ?? null,
     codigo: codigoProducto(idProducto),
   };
 };
@@ -107,6 +115,10 @@ const buildKardexSelect = (includeContext: boolean, includeCosto: boolean): stri
         ${includeContext ? 'k.tercero_tipo,' : `NULL::text AS tercero_tipo,`}
         ${includeContext ? 'k.tercero_nombre,' : `NULL::text AS tercero_nombre,`}
         ${includeContext ? 'k.sucursal_nombre,' : `NULL::text AS sucursal_nombre,`}
+        ${includeContext ? 'c.tipo_compra AS compra_tipo,' : `NULL::text AS compra_tipo,`}
+        ${includeContext ? 'c.numero_control AS compra_numero_control,' : `NULL::text AS compra_numero_control,`}
+        ${includeContext ? 'c.numero_importacion AS compra_numero_importacion,' : `NULL::text AS compra_numero_importacion,`}
+        ${includeContext ? 'v.numero_control AS venta_numero_control,' : `NULL::text AS venta_numero_control,`}
         i.id_bodega,
         i.id_producto,
         b.nombre AS bodega_nombre,
@@ -115,6 +127,8 @@ const buildKardexSelect = (includeContext: boolean, includeCosto: boolean): stri
       INNER JOIN inventario i ON i.id_inventario = k.id_inventario
       INNER JOIN bodegas b ON b.id_bodega = i.id_bodega
       INNER JOIN productos p ON p.id_producto = i.id_producto
+      ${includeContext ? "LEFT JOIN compras c ON c.id_compra = k.referencia_id AND k.referencia_tipo = 'compra'" : ''}
+      ${includeContext ? "LEFT JOIN ventas v ON v.id_venta = k.referencia_id AND k.referencia_tipo IN ('venta', 'nota_credito')" : ''}
     `;
 
 export const listarKardex = async (

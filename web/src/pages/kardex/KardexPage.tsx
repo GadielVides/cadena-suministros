@@ -28,6 +28,10 @@ interface Kardex {
   tercero_tipo?: string | null
   tercero_nombre?: string | null
   sucursal_nombre?: string | null
+  compra_tipo?: string | null
+  compra_numero_control?: string | null
+  compra_numero_importacion?: string | null
+  venta_numero_control?: string | null
 }
 
 interface KardexResponse {
@@ -64,6 +68,26 @@ interface AjusteForm {
 const LIMIT = 15
 const EMPTY: AjusteForm = { id_inventario: '', cantidad: '' }
 const formatearImporte = (value?: number | null) => `$${Number(value ?? 0).toFixed(2)}`
+const formatearOrigenEntrada = (row: Kardex) => {
+  if (row.tipo_movimiento === 'entrada' && row.referencia_tipo === 'compra') {
+    const esLocal = row.compra_tipo === 'local'
+    const numeroDocumento = esLocal
+      ? row.compra_numero_control
+      : row.compra_numero_importacion
+
+    return numeroDocumento ?? '---'
+  }
+
+  if (row.tipo_movimiento === 'salida' && (row.referencia_tipo === 'venta' || row.referencia_tipo === 'nota_credito')) {
+    return row.venta_numero_control ?? '---'
+  }
+
+  if (row.tipo_movimiento === 'entrada' && row.referencia_tipo === 'venta') {
+    return row.venta_numero_control ?? '---'
+  }
+
+  return '---'
+}
 
 export function KardexPage() {
   const qc = useQueryClient()
@@ -229,6 +253,13 @@ export function KardexPage() {
           : 'bg-amber-500/15 text-amber-300'}`}>
         {r.tipo_movimiento}
       </span>
+    )},
+    { key: 'referencia_tipo', label: 'Documento', render: (r) => (
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-white truncate">
+          {formatearOrigenEntrada(r)}
+        </p>
+      </div>
     )},
     { key: 'cantidad', label: 'Cantidad', render: (r) => <span className="text-white">{r.cantidad}</span> },
     { key: 'costo_unitario', label: 'Costo unitario', render: (r) => <span className="text-white/85">{r.costo_unitario !== null && r.costo_unitario !== undefined ? formatearImporte(r.costo_unitario) : '—'}</span> },
