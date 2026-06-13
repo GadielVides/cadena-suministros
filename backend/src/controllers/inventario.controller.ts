@@ -95,6 +95,46 @@ export const listarInventarioPorBodega = async (
   }
 };
 
+export const listarInventarioPorProducto = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const idProducto = parseId(req.params.id_producto);
+
+    if (!idProducto) {
+      res.status(400).json({ ok: false, mensaje: 'Id de producto invalido' });
+      return;
+    }
+
+    const { rows } = await pool.query<InventarioRow>(
+      `
+      SELECT
+        i.id_inventario,
+        i.id_bodega,
+        i.id_producto,
+        i.cantidad,
+        i.stock_minimo,
+        i.stock_maximo,
+        b.nombre AS bodega_nombre,
+        p.nombre AS producto_nombre,
+        p.descripcion AS producto_descripcion
+      FROM inventario i
+      INNER JOIN bodegas b ON b.id_bodega = i.id_bodega
+      INNER JOIN productos p ON p.id_producto = i.id_producto
+      WHERE i.id_producto = $1
+        AND i.cantidad > 0
+      ORDER BY b.nombre
+      `,
+      [idProducto]
+    );
+
+    res.json({ ok: true, data: rows.map((row) => ({ ...row, codigo: codigoProducto(row.id_producto) })) });
+  } catch {
+    res.status(500).json({ ok: false, mensaje: 'Error al listar inventario por producto' });
+  }
+};
+
 export const listarStockBajo = async (
   _req: Request,
   res: Response

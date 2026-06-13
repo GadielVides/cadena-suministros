@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+﻿import { useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Pencil, Boxes, Search } from 'lucide-react'
 import { PageTitle } from '../../components/ui/PageTitle'
@@ -44,6 +44,7 @@ const EMPTY: InvForm = { id_bodega: '', id_producto: '', stock_minimo: '0', stoc
 export function InventarioPage() {
   const qc = useQueryClient()
   const [modal, setModal] = useState<{ open: boolean; editing: Inventario | null }>({ open: false, editing: null })
+  const [detailModal, setDetailModal] = useState<{ open: boolean; producto_id: number | null; producto_nombre: string }>({ open: false, producto_id: null, producto_nombre: '' })
   const [form, setForm] = useState<InvForm>(EMPTY)
   const [apiError, setApiError] = useState('')
   const [search, setSearch] = useState('')
@@ -72,6 +73,19 @@ export function InventarioPage() {
   const { data: categorias = [] } = useQuery<Categoria[]>({
     queryKey: ['categorias', 'for-inventario-filter'],
     queryFn: async () => { const { data } = await api.get('/categorias'); return data.data ?? [] },
+  })
+
+  const {
+    data: detailInventario = [],
+    isLoading: isDetailLoading,
+    error: detailError,
+  } = useQuery<Inventario[]>({
+    queryKey: ['inventario', 'producto', detailModal.producto_id],
+    queryFn: async () => {
+      const { data } = await api.get(`/inventario/producto/${detailModal.producto_id}`)
+      return data.data ?? []
+    },
+    enabled: detailModal.open && detailModal.producto_id !== null,
   })
 
   const save = useMutation({
@@ -105,20 +119,27 @@ export function InventarioPage() {
     setModal({ open: true, editing: i })
   }
   const closeModal = () => setModal({ open: false, editing: null })
+  const openDetail = (productoId: number, productoNombre: string) => {
+    setDetailModal({ open: true, producto_id: productoId, producto_nombre: productoNombre })
+  }
+  const closeDetail = () => setDetailModal({ open: false, producto_id: null, producto_nombre: '' })
   const set = (k: keyof InvForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }))
 
   const columns: Column<Inventario>[] = [
     { key: 'producto_nombre', label: 'Producto', render: (r) => (
-      <div className="flex items-center gap-2">
+      <button 
+        onClick={() => openDetail(r.id_producto, r.producto_nombre)}
+        className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer"
+      >
         <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#12C2E9]/30 to-[#2575FC]/30 flex items-center justify-center flex-shrink-0">
           <Boxes size={13} strokeWidth={1.5} className="text-[#A29BFE]" />
         </div>
         <span className="font-medium text-white">{r.producto_nombre}</span>
-      </div>
+      </button>
     )},
     { key: 'bodega_nombre', label: 'Bodega', render: (r) => <span className="text-white/70">{r.bodega_nombre}</span> },
-    { key: 'codigo', label: 'Código', render: (r) => <span className="font-mono text-[#A29BFE]">{r.codigo ?? `PRD-${String(r.id_producto).padStart(5, '0')}`}</span> },
+    { key: 'codigo', label: 'CÃ³digo', render: (r) => <span className="font-mono text-[#A29BFE]">{r.codigo ?? `PRD-${String(r.id_producto).padStart(5, '0')}`}</span> },
     { key: 'cantidad', label: 'Cantidad actual', render: (r) => (
       <span className={`font-semibold ${r.cantidad <= r.stock_minimo ? 'text-red-400' : 'text-white'}`}>{r.cantidad}</span>
     )},
@@ -234,7 +255,7 @@ export function InventarioPage() {
               <select value={form.id_bodega} onChange={set('id_bodega')} disabled={!!modal.editing} required
                 className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none disabled:opacity-60">
               <option value="">Selecciona bodega</option>
-                {bodegas.map((b) => <option key={b.id_bodega} value={b.id_bodega}>{b.codigo ?? `BOD-${String(b.id_bodega).padStart(3, '0')}`} · {b.nombre}</option>)}
+                {bodegas.map((b) => <option key={b.id_bodega} value={b.id_bodega}>{b.codigo ?? `BOD-${String(b.id_bodega).padStart(3, '0')}`} Â· {b.nombre}</option>)}
               </select>
             </div>
             <div>
@@ -242,7 +263,7 @@ export function InventarioPage() {
               <select value={form.id_producto} onChange={set('id_producto')} disabled={!!modal.editing} required
                 className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none disabled:opacity-60">
                 <option value="">Selecciona producto</option>
-                {productos.map((p) => <option key={p.id_producto} value={p.id_producto}>{p.codigo ?? `PRD-${String(p.id_producto).padStart(5, '0')}`} · {p.nombre}</option>)}
+                {productos.map((p) => <option key={p.id_producto} value={p.id_producto}>{p.codigo ?? `PRD-${String(p.id_producto).padStart(5, '0')}`} Â· {p.nombre}</option>)}
               </select>
             </div>
           </div>
@@ -267,6 +288,64 @@ export function InventarioPage() {
             </GlassButton>
           </div>
         </form>
+      </GlassModal>
+
+      <GlassModal open={detailModal.open} onClose={closeDetail} title="Stock por Bodega">
+        <div className="space-y-4">
+          <div className="text-center">
+            <h2 className="text-xl font-bold text-white mb-1">{detailModal.producto_nombre}</h2>
+            <p className="text-white/60 text-sm">Disponibilidad en todas las bodegas</p>
+          </div>
+          
+          {isDetailLoading ? (
+            <div className="text-center py-8 text-white/60">
+              <p>Cargando stock por bodega...</p>
+            </div>
+          ) : detailError ? (
+            <div className="text-center py-8 text-red-300">
+              <p>Error al consultar el stock del producto</p>
+            </div>
+          ) : detailInventario.length > 0 ? (
+            <>
+              <div className="space-y-2 max-h-96 overflow-y-auto">
+                {detailInventario.map((item) => (
+                  <div key={item.id_inventario} className="bg-white/5 border border-white/10 rounded-lg p-3 flex items-center justify-between">
+                    <div className="flex-1">
+                      <p className="text-white font-medium">{item.bodega_nombre}</p>
+                      <p className="text-white/60 text-xs mt-1">
+                        Stock: <span className="text-white font-semibold">{item.cantidad}</span> 
+                        (Mín: {item.stock_minimo} | Máx: {item.stock_maximo})
+                      </p>
+                    </div>
+                    <span className={`text-xs font-bold px-2.5 py-1 rounded-full whitespace-nowrap ml-2 ${
+                      item.cantidad <= item.stock_minimo 
+                        ? 'bg-red-500/20 text-red-300' 
+                        : item.cantidad >= item.stock_maximo 
+                        ? 'bg-green-500/20 text-green-300'
+                        : 'bg-amber-500/20 text-amber-300'
+                    }`}>
+                      {item.cantidad <= item.stock_minimo ? 'Bajo' : item.cantidad >= item.stock_maximo ? 'Óptimo' : 'Normal'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="bg-[#12C2E9]/10 border border-[#12C2E9]/20 rounded-lg p-3 flex items-center justify-between">
+                <span className="text-white font-semibold">Stock total</span>
+                <span className="text-[#12C2E9] text-lg font-bold">
+                  {detailInventario.reduce((total, item) => total + Number(item.cantidad), 0)}
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="text-center py-8 text-white/60">
+              <p>No hay stock disponible para este producto en ninguna bodega</p>
+            </div>
+          )}
+          
+          <div className="flex gap-3 pt-2">
+            <GlassButton type="button" variant="primary" className="flex-1" onClick={closeDetail}>Cerrar</GlassButton>
+          </div>
+        </div>
       </GlassModal>
     </div>
   )

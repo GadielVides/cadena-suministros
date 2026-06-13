@@ -4,6 +4,7 @@ import {
   crearInventario,
   listarInventario,
   listarInventarioPorBodega,
+  listarInventarioPorProducto,
   listarStockBajo,
   obtenerInventario,
 } from '../controllers/inventario.controller';
@@ -159,6 +160,12 @@ router.get(
   verificarToken,
   verificarRol(1, 3),
   listarInventarioPorBodega
+);
+router.get(
+  '/producto/:id_producto',
+  verificarToken,
+  verificarRol(1, 3),
+  listarInventarioPorProducto
 );
 router.get(
   '/stock-bajo',
