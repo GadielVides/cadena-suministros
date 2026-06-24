@@ -52,7 +52,10 @@ const getAccessTokenExpires = (idRol: number): SignOptions['expiresIn'] => {
   return (process.env.JWT_EXPIRES_IN || '15m') as SignOptions['expiresIn'];
 };
 
-const getRefreshTokenExpires = (): SignOptions['expiresIn'] => {
+const getRefreshTokenExpires = (idRol?: number): SignOptions['expiresIn'] => {
+  if (idRol === 4) {
+    return (process.env.JWT_REPARTIDOR_REFRESH_EXPIRES_IN || '30d') as SignOptions['expiresIn'];
+  }
   return (process.env.JWT_REFRESH_EXPIRES_IN || '7d') as SignOptions['expiresIn'];
 };
 
@@ -80,7 +83,7 @@ const signRefreshToken = (payload: Omit<TokenPayload, 'tipo'>): string => {
   return jwt.sign(
     { ...payload, tipo: 'refresh' },
     secret,
-    { expiresIn: getRefreshTokenExpires() }
+    { expiresIn: getRefreshTokenExpires(payload.id_rol) }
   );
 };
 
