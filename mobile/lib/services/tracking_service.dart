@@ -1,18 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:battery_plus/battery_plus.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:geolocator/geolocator.dart';
-
-import '../core/config/app_config.dart';
-import '../models/logistica_model.dart';
+import '../core/network/api_client.dart';
+import '../models/session_user.dart';
 import 'auth_service.dart';
 import 'background_tracking_service.dart';
-import 'logistica_service.dart';
 import 'recorridos_service.dart';
-import 'tracking_gps_service.dart';
 
 class TrackingLog {
   final String message;
@@ -27,28 +24,42 @@ class TrackingLog {
 }
 
 class TrackingService {
-  TrackingService._();
+  TrackingService._internal();
 
-  static final TrackingService instance = TrackingService._();
+  factory TrackingService() => _instance;
+
+  static final TrackingService _instance = TrackingService._internal();
+  static final TrackingService instance = _instance;
 
   final AuthService _authService = AuthService.instance;
-  final LogisticaService _logisticaService = LogisticaService.instance;
-  final TrackingGpsService _trackingGpsService = TrackingGpsService.instance;
+  final ApiClient _api = ApiClient.instance;
   final RecorridosService _recorridosService = RecorridosService.instance;
   final Battery _battery = Battery();
 
   final StreamController<TrackingLog> _logsController = StreamController<TrackingLog>.broadcast();
+
   Stream<TrackingLog> get logsStream => _logsController.stream;
+  bool get isTracking => _isTracking;
+  String? get currentUserId => _currentUserId?.toString();
 
   StreamSubscription<Position>? _positionSubscription;
   Timer? _healthCheckTimer;
-  String? _currentUserId;
+  Timer? _startupLocationRetryTimer;
+
+  int? _currentUserId;
   bool _isTracking = false;
   bool _healthCheckRunning = false;
+  bool _startupLocationCaptureInProgress = false;
+  int _startupLocationRetryAttempts = 0;
+
   Position? _lastPosition;
   Position? _lastWritePosition;
+  Position? _lastRouteCapturePosition;
   DateTime? _lastWriteAt;
   DateTime? _lastRoutePointAt;
+
+  DateTime? _lastScheduleDecisionAt;
+  bool? _lastScheduleDecision;
 
   static const double _minDistanceMeters = 50;
   static const double _minRouteCaptureDistanceMeters = 6;
@@ -66,29 +77,39 @@ class TrackingService {
   static const int _workdayEndHour = 17;
   static const int _workdayEndMinute = 40;
 
-  DateTime? _lastScheduleDecisionAt;
-  bool? _lastScheduleDecision;
-  bool _startupLocationCaptureInProgress = false;
-  Timer? _startupLocationRetryTimer;
-  int _startupLocationRetryAttempts = 0;
+  Future<SessionUser?> _currentUser() async {
+    final session = _authService.currentSession ?? await _authService.restoreSession();
+    return session?.usuario;
+  }
 
-  bool get isTracking => _isTracking;
-  String? get currentUserId => _currentUserId;
+  Future<Map<String, dynamic>?> _loadUserRow(int userId) async {
+    final response = await _api.client.get('/usuarios/$userId/estado-tracking');
+    return response.data['data'] as Map<String, dynamic>?;
+  }
 
-  Future<bool> _isWithinTrackingWindow(int userId, {bool forceRefresh = false}) async {
+  bool _isSunday(DateTime now) => now.weekday == DateTime.sunday;
+
+  bool _isInRegularWindow(DateTime now) {
+    final afterStart = now.hour > _workdayStartHour ||
+        (now.hour == _workdayStartHour && now.minute >= _workdayStartMinute);
+    final beforeEnd = now.hour < _workdayEndHour ||
+        (now.hour == _workdayEndHour && now.minute < _workdayEndMinute);
+    return afterStart && beforeEnd;
+  }
+
+  Future<bool> _isWithinTrackingWindow(
+    int userId, {
+    bool forceRefresh = false,
+  }) async {
     final now = DateTime.now();
-    if (now.weekday == DateTime.sunday) {
+
+    if (_isSunday(now)) {
       _lastScheduleDecisionAt = now;
       _lastScheduleDecision = false;
       return false;
     }
 
-    final inRegularWindow = now.hour > _workdayStartHour ||
-        (now.hour == _workdayStartHour && now.minute >= _workdayStartMinute);
-    final beforeCutoff = now.hour < _workdayEndHour ||
-        (now.hour == _workdayEndHour && now.minute < _workdayEndMinute);
-
-    if (inRegularWindow && beforeCutoff) {
+    if (_isInRegularWindow(now)) {
       _lastScheduleDecisionAt = now;
       _lastScheduleDecision = true;
       return true;
@@ -107,84 +128,147 @@ class TrackingService {
     return hasActive;
   }
 
-  Future<bool> _canTrackUser() async {
-    final session = _authService.currentSession ?? await _authService.restoreSession();
-    if (session == null) {
+  Future<bool> _isTrackingAllowedForUser(int userId) async {
+    try {
+      final row = await _loadUserRow(userId);
+      if (row == null) {
+        debugPrint('User not found for tracking: $userId');
+        return false;
+      }
+
+      final enabled = row['location_tracking_enabled'] == true;
+      final role = (row['id_rol'] as num?)?.toInt() ?? 0;
+      final active = row['activo'] == true;
+
+      if (!enabled || !active) {
+        return false;
+      }
+
+      return role == 4;
+    } catch (e) {
+      debugPrint('Error verifying tracking permission: $e');
       return false;
     }
-    return session.usuario.idRol == AppConfig.repartidorRoleId;
   }
 
-  Future<void> startTracking() async {
-    final session = _authService.currentSession ?? await _authService.restoreSession();
-    if (session == null) {
+  Future<void> startTracking({bool captureStartupLocation = true}) async {
+    final user = await _currentUser();
+    if (user == null) {
       return;
     }
 
-    if (!await _canTrackUser()) {
-      _emit('Usuario sin rol repartidor; tracking cancelado', false);
-      return;
-    }
+    final userId = user.idUsuario;
 
-    final allowedWindow = await _isWithinTrackingWindow(session.usuario.idUsuario);
-    if (!allowedWindow) {
-      _emit('Tracking fuera de horario; no se inicia', false);
-      return;
-    }
-
-    if (_isTracking && _currentUserId == session.usuario.idUsuario.toString()) {
-      if (Platform.isAndroid) {
-        await startBackgroundTracking(session.usuario.idUsuario.toString());
+    if (_isTracking && _currentUserId == userId) {
+      final alive = await _isTrackingAlive();
+      if (alive) {
+        _startHealthCheck(userId);
+        if (Platform.isAndroid) {
+          await startBackgroundTracking(userId.toString());
+        }
+        return;
       }
-      _startHealthCheck(session.usuario.idUsuario);
+
+      await _forceCleanup();
+    }
+
+    if (_isTracking && _currentUserId != null && _currentUserId != userId) {
+      await stopTracking();
+    }
+
+    final withinWindow = await _isWithinTrackingWindow(userId);
+    if (!withinWindow) {
+      await _syncAvailabilityWithSchedule(userId, inWindow: false);
       return;
     }
 
-    await stopTracking();
+    final allowed = await _isTrackingAllowedForUser(userId);
+    if (!allowed) {
+      await _syncAvailabilityWithSchedule(userId, inWindow: false);
+      return;
+    }
 
-    final permission = await _ensureLocationPermission();
-    if (!permission) {
+    await _syncAvailabilityWithSchedule(userId, inWindow: true);
+
+    final permissionOk = await _ensureLocationPermission();
+    if (!permissionOk) {
       _emit('Permiso de ubicacion denegado', false);
       return;
     }
 
-    _currentUserId = session.usuario.idUsuario.toString();
+    _currentUserId = userId;
     _isTracking = true;
-    _startHealthCheck(session.usuario.idUsuario);
+    _lastPosition = null;
+    _lastWritePosition = null;
+    _lastRouteCapturePosition = null;
+    _lastWriteAt = null;
+    _lastRoutePointAt = null;
 
-    final shouldCaptureStartupLocation = _lastWriteAt == null ||
-        DateTime.now().difference(_lastWriteAt!) > _freshStartupLocationWindow;
-    if (shouldCaptureStartupLocation) {
-      await _captureStartupLocation(session.usuario.idUsuario);
+    _startHealthCheck(userId);
+
+    if (captureStartupLocation) {
+      final shouldCaptureStartupLocation = _lastWriteAt == null ||
+          DateTime.now().difference(_lastWriteAt!) > _freshStartupLocationWindow;
+      if (shouldCaptureStartupLocation) {
+        await _captureStartupLocation(userId);
+      }
     }
 
     if (Platform.isAndroid) {
-      await startBackgroundTracking(_currentUserId!);
+      await startBackgroundTracking(userId.toString());
       return;
     }
 
-    _positionSubscription = Geolocator.getPositionStream().listen(
-      (position) => _updateLocation(session.usuario.idUsuario, position),
-      onError: (error) => _emit('Error de ubicacion: $error', false),
+    _positionSubscription?.cancel();
+    _positionSubscription = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 5,
+      ),
+    ).listen(
+      (position) {
+        _updateLocation(userId, position);
+      },
+      onError: (error) {
+        _emit('Error de ubicacion: $error', false);
+      },
     );
   }
 
   Future<void> syncTracking() async {
-    final session = _authService.currentSession ?? await _authService.restoreSession();
-    if (session == null) {
+    final user = await _currentUser();
+    if (user == null) {
       return;
     }
 
-    final allowed = await _canTrackUser();
-    final allowedWindow = await _isWithinTrackingWindow(session.usuario.idUsuario, forceRefresh: true);
+    final userId = user.idUsuario;
+    final withinWindow = await _isWithinTrackingWindow(userId, forceRefresh: true);
+    final row = await _loadUserRow(userId);
+    if (row == null) {
+      return;
+    }
 
-    if (allowed && allowedWindow && !_isTracking) {
+    final enabled = row['location_tracking_enabled'] == true;
+    final role = (row['id_rol'] as num?)?.toInt() ?? 0;
+    final availability = (row['estado_disponibilidad'] as String?) ?? 'offline';
+    final shouldTrack = enabled && role == 4 && withinWindow && availability != 'offline';
+
+    if (shouldTrack && !_isTracking) {
       await startTracking();
       return;
     }
 
-    if ((!allowed || !allowedWindow) && _isTracking) {
+    if (!shouldTrack && _isTracking) {
       await stopTracking();
+      return;
+    }
+
+    if (shouldTrack && _isTracking && Platform.isAndroid) {
+      await startBackgroundTracking(userId.toString());
+    }
+
+    if (shouldTrack && _isTracking) {
+      _startHealthCheck(userId);
     }
   }
 
@@ -207,53 +291,57 @@ class TrackingService {
     _startupLocationRetryTimer = null;
     _startupLocationRetryAttempts = 0;
 
+    _currentUserId = null;
+    _isTracking = false;
     _lastPosition = null;
     _lastWritePosition = null;
+    _lastRouteCapturePosition = null;
     _lastWriteAt = null;
     _lastRoutePointAt = null;
-    _isTracking = false;
-    _currentUserId = null;
 
     _emit('Tracking detenido', false);
+  }
+
+  Future<bool> registerCurrentLocationOnAppOpen() async {
+    final user = await _currentUser();
+    if (user == null) {
+      return false;
+    }
+
+    final withinWindow = await _isWithinTrackingWindow(user.idUsuario);
+    if (!withinWindow) {
+      return false;
+    }
+
+    return _captureStartupLocation(user.idUsuario);
+  }
+
+  Future<bool> hasActiveDeliveries(int userId) async {
+    try {
+      final response = await _api.client.get('/logistica/repartidor/$userId');
+      final data = (response.data['data'] as List<dynamic>?) ?? [];
+      return data.any((item) =>
+          (item as Map<String, dynamic>)['estado']?.toString().toLowerCase() == 'en_camino');
+    } catch (e) {
+      debugPrint('Error verificando entregas activas: $e');
+      return false;
+    }
+  }
+
+  Future<void> forceReset(String userId) async {
+    final parsed = int.tryParse(userId);
+    await _forceCleanup();
+    if (parsed != null) {
+      _currentUserId = parsed;
+      await startTracking();
+    } else {
+      await startTracking();
+    }
   }
 
   Future<void> dispose() async {
     await stopTracking();
     await _logsController.close();
-  }
-
-  Future<bool> registerCurrentLocationOnAppOpen() async {
-    final session = _authService.currentSession ?? await _authService.restoreSession();
-    if (session == null) {
-      return false;
-    }
-    final allowedWindow = await _isWithinTrackingWindow(session.usuario.idUsuario);
-    if (!allowedWindow) {
-      return false;
-    }
-    return _captureStartupLocation(session.usuario.idUsuario);
-  }
-
-  Future<bool> hasActiveDeliveries(int userId) async {
-    try {
-      final deliveries = await _logisticaService.getActiveByRepartidor(userId);
-      debugPrint('TrackingService: ${deliveries.length} entregas activas para usuario $userId');
-      return deliveries.isNotEmpty;
-    } on DioException catch (error) {
-      final statusCode = error.response?.statusCode;
-      if (statusCode == 404 || statusCode == 204 || statusCode == 500) {
-        _emit('Error en el servidor al validar entregas activas', false);
-        debugPrint('TrackingService: server status $statusCode al validar entregas activas para usuario $userId');
-        return false;
-      }
-      _emit('Error consultando entregas activas: ${error.message}', false);
-      debugPrint('TrackingService: error consultando entregas activas para usuario $userId -> ${error.message}');
-      return false;
-    } catch (error) {
-      _emit('Error consultando entregas activas: $error', false);
-      debugPrint('TrackingService: error consultando entregas activas para usuario $userId -> $error');
-      return false;
-    }
   }
 
   void _startHealthCheck(int userId) {
@@ -264,27 +352,43 @@ class TrackingService {
   }
 
   Future<void> _runHealthCheck(int userId) async {
-    if (!_isTracking || _healthCheckRunning) {
+    if (!_isTracking || _currentUserId != userId || _healthCheckRunning) {
       return;
     }
 
     _healthCheckRunning = true;
     try {
-      final allowedWindow = await _isWithinTrackingWindow(userId, forceRefresh: true);
-      if (!allowedWindow) {
+      final withinWindow = await _isWithinTrackingWindow(userId, forceRefresh: true);
+      if (!withinWindow) {
+        await _syncAvailabilityWithSchedule(userId, inWindow: false);
         await stopTracking();
         return;
       }
 
-      final activeDeliveries = await hasActiveDeliveries(userId);
-      if (!activeDeliveries) {
-        final elapsed = _lastWriteAt == null ? null : DateTime.now().difference(_lastWriteAt!);
-        if (elapsed != null && elapsed >= _maxOccupiedStaleTime) {
-          _emit('Sin entregas activas y tracking stale', false);
+      final row = await _loadUserRow(userId);
+      if (row == null) {
+        return;
+      }
+
+      final enabled = row['location_tracking_enabled'] == true;
+      final role = (row['id_rol'] as num?)?.toInt() ?? 0;
+      final availability = (row['estado_disponibilidad'] as String?) ?? 'offline';
+
+      if (!enabled || role != 4) {
+        await stopTracking();
+        return;
+      }
+
+      if (availability == 'ocupado') {
+        final stale = _lastWriteAt == null ||
+            DateTime.now().difference(_lastWriteAt!) >= _maxOccupiedStaleTime;
+
+        if (stale && Platform.isAndroid) {
+          await startBackgroundTracking(userId.toString());
         }
       }
-    } catch (error) {
-      _emit('Health check error: $error', false);
+    } catch (e) {
+      debugPrint('Health check error: $e');
     } finally {
       _healthCheckRunning = false;
     }
@@ -303,13 +407,15 @@ class TrackingService {
         return false;
       }
 
-      final position = await Geolocator.getCurrentPosition();
+      final position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+        timeLimit: const Duration(seconds: 10),
+      );
 
-      await _updateLocation(userId, position, forceWrite: true);
-      return true;
-    } catch (error) {
+      return _updateLocation(userId, position, forceWrite: true);
+    } catch (e) {
       _scheduleStartupLocationRetry(userId);
-      _emit('No se pudo capturar ubicacion inicial: $error', false);
+      _emit('No se pudo capturar ubicacion inicial: $e', false);
       return false;
     } finally {
       _startupLocationCaptureInProgress = false;
@@ -320,13 +426,14 @@ class TrackingService {
     if (_startupLocationRetryAttempts >= _maxStartupLocationRetries) {
       return;
     }
+
     if (_startupLocationRetryTimer?.isActive == true) {
       return;
     }
 
     _startupLocationRetryAttempts++;
     _startupLocationRetryTimer = Timer(_startupLocationRetryDelay, () async {
-      if (!_isTracking || _currentUserId != userId.toString()) {
+      if (!_isTracking || _currentUserId != userId) {
         return;
       }
       await _captureStartupLocation(userId);
@@ -335,26 +442,42 @@ class TrackingService {
 
   Future<bool> _ensureLocationPermission() async {
     var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
       permission = await Geolocator.requestPermission();
     }
-    return permission == LocationPermission.always || permission == LocationPermission.whileInUse;
+
+    return permission == LocationPermission.always ||
+        permission == LocationPermission.whileInUse;
   }
 
-  Future<void> _updateLocation(
+  Future<bool> _updateLocation(
     int userId,
     Position position, {
     bool forceWrite = false,
   }) async {
     try {
-      final activeDeliveries = await _logisticaService.getActiveByRepartidor(userId);
-      final hasActive = activeDeliveries.isNotEmpty;
-      final isOccupied = hasActive;
-      final isAvailable = !hasActive;
-
       final now = DateTime.now();
-      final batteryLevel = await _readBatteryLevel();
+      final withinWindow = await _isWithinTrackingWindow(userId, forceRefresh: true);
+      if (!withinWindow) {
+        await _syncAvailabilityWithSchedule(userId, inWindow: false);
+        return false;
+      }
+
+      final row = await _loadUserRow(userId);
+      if (row == null) {
+        return false;
+      }
+
+      final availability = await _syncAvailabilityWithSchedule(
+        userId,
+        inWindow: true,
+      );
+      final isOccupied = availability == 'ocupado';
+      final isAvailable = availability == 'disponible';
       final speedKmh = position.speed >= 0 ? position.speed * 3.6 : 0.0;
+      final batteryLevel = await _readBatteryLevel();
+      final activeLogisticaId = await _resolveActiveLogisticaId(userId);
 
       if (!forceWrite && _lastPosition != null) {
         final distance = Geolocator.distanceBetween(
@@ -373,32 +496,59 @@ class TrackingService {
                 position.longitude,
               );
 
-        final isStale = _lastWriteAt != null &&
+        final stale = _lastWriteAt != null &&
             now.difference(_lastWriteAt!) >= _maxOccupiedStaleTime &&
             distanceSinceWrite >= _minStaleDistanceMeters;
 
-        if (isAvailable &&
-            distance < _minDistanceMeters &&
-            _lastWriteAt != null &&
-            now.difference(_lastWriteAt!) < _minTimeBetweenWritesAvailable) {
-          _emit('Disponible: sin cambios suficientes, no se escribe', false);
-          return;
-        }
+        if (isAvailable) {
+          if (distance < _minDistanceMeters) {
+            await _captureRoutePointIfNeeded(
+              userId: userId,
+              position: position,
+              isOccupied: isOccupied,
+              availability: availability,
+            );
+            return false;
+          }
 
-        if (isOccupied && distance < _minDistanceMeters && !isStale) {
-          await _captureRoutePointIfNeeded(userId, position, activeDeliveries);
-          _emit('Ocupado: desplazamiento insuficiente, no se escribe', false);
-          return;
+          if (_lastWriteAt != null &&
+              now.difference(_lastWriteAt!) < _minTimeBetweenWritesAvailable) {
+            await _captureRoutePointIfNeeded(
+              userId: userId,
+              position: position,
+              isOccupied: isOccupied,
+              availability: availability,
+            );
+            return false;
+          }
+        } else if (isOccupied && distance < _minDistanceMeters && !stale) {
+          await _captureRoutePointIfNeeded(
+            userId: userId,
+            position: position,
+            isOccupied: isOccupied,
+            availability: availability,
+          );
+          return false;
         }
       }
 
-      final chosenLogisticaId = activeDeliveries.isNotEmpty ? activeDeliveries.first.idLogistica : null;
-      await _trackingGpsService.upsertLocation(
-        latitud: position.latitude,
-        longitud: position.longitude,
-        velocidad: isOccupied ? speedKmh : 0.0,
-        bateria: batteryLevel,
-        idLogistica: chosenLogisticaId,
+      await _api.client.put('/tracking-gps', data: {
+        'id_logistica': activeLogisticaId,
+        'latitud': position.latitude,
+        'longitud': position.longitude,
+        'velocidad': isOccupied ? speedKmh : 0.0,
+        'bateria': batteryLevel,
+      });
+
+      _lastPosition = position;
+      _lastWritePosition = position;
+      _lastWriteAt = now;
+
+      await _captureRoutePointIfNeeded(
+        userId: userId,
+        position: position,
+        isOccupied: isOccupied,
+        availability: availability,
       );
 
       _emit(
@@ -407,25 +557,20 @@ class TrackingService {
             : 'GPS actualizado en modo disponible',
         true,
       );
-
-      if (isOccupied) {
-        await _captureRoutePointIfNeeded(userId, position, activeDeliveries);
-      }
-
-      _lastPosition = position;
-      _lastWritePosition = position;
-      _lastWriteAt = now;
-    } catch (error) {
-      _emit('Error actualizando ubicacion: $error', false);
+      return true;
+    } catch (e) {
+      _emit('Error actualizando ubicacion: $e', false);
+      return false;
     }
   }
 
-  Future<void> _captureRoutePointIfNeeded(
-    int userId,
-    Position position,
-    List<LogisticaModel> activeDeliveries,
-  ) async {
-    if (activeDeliveries.isEmpty) {
+  Future<void> _captureRoutePointIfNeeded({
+    required int userId,
+    required Position position,
+    required bool isOccupied,
+    required String availability,
+  }) async {
+    if (!isOccupied && availability != 'disponible') {
       return;
     }
 
@@ -435,10 +580,10 @@ class TrackingService {
       return;
     }
 
-    if (_lastPosition != null) {
+    if (_lastRouteCapturePosition != null) {
       final routeDistance = Geolocator.distanceBetween(
-        _lastPosition!.latitude,
-        _lastPosition!.longitude,
+        _lastRouteCapturePosition!.latitude,
+        _lastRouteCapturePosition!.longitude,
         position.latitude,
         position.longitude,
       );
@@ -448,8 +593,28 @@ class TrackingService {
       }
     }
 
-    await _recorridosService.capturePointForActiveDeliveries(userId.toString(), position);
-    _lastRoutePointAt = now;
+    final captured = await _recorridosService.capturePointForActiveDeliveries(
+      userId.toString(),
+      position,
+    );
+    if (captured > 0) {
+      _lastRoutePointAt = now;
+      _lastRouteCapturePosition = position;
+    }
+  }
+
+  Future<int?> _resolveActiveLogisticaId(int userId) async {
+    try {
+      final response = await _api.client.get('/logistica/repartidor/$userId');
+      final data = (response.data['data'] as List<dynamic>?) ?? [];
+      final match = data.firstWhere(
+        (item) => (item as Map<String, dynamic>)['estado']?.toString().toLowerCase() == 'en_camino',
+        orElse: () => null,
+      );
+      return match != null ? (match['id_logistica'] as num?)?.toInt() : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<double?> _readBatteryLevel() async {
@@ -458,6 +623,94 @@ class TrackingService {
     } catch (_) {
       return null;
     }
+  }
+
+  Future<bool> _isTrackingAlive() async {
+    if (_currentUserId == null) {
+      return false;
+    }
+
+    if (Platform.isAndroid) {
+      try {
+        final service = FlutterBackgroundService();
+        return await service.isRunning();
+      } catch (_) {
+        return false;
+      }
+    }
+
+    return _positionSubscription != null;
+  }
+
+  Future<void> _forceCleanup() async {
+    _isTracking = false;
+    _currentUserId = null;
+
+    await _positionSubscription?.cancel();
+    _positionSubscription = null;
+
+    _healthCheckTimer?.cancel();
+    _healthCheckTimer = null;
+
+    _startupLocationRetryTimer?.cancel();
+    _startupLocationRetryTimer = null;
+    _startupLocationRetryAttempts = 0;
+
+    _lastPosition = null;
+    _lastWritePosition = null;
+    _lastRouteCapturePosition = null;
+    _lastWriteAt = null;
+    _lastRoutePointAt = null;
+  }
+
+  Future<String> _syncAvailabilityWithSchedule(
+    int userId, {
+    required bool inWindow,
+  }) async {
+    final desired = await _desiredAvailabilityForSchedule(
+      userId,
+      inWindow: inWindow,
+    );
+
+    final row = await _loadUserRow(userId);
+    if (row == null) {
+      return desired;
+    }
+
+    final current = (row['estado_disponibilidad'] as String?) ?? 'offline';
+    if (current == desired) {
+      return desired;
+    }
+
+    await _api.client.put('/usuarios/$userId/estado-tracking', data: {
+      'estado_disponibilidad': desired,
+    });
+
+    return desired;
+  }
+
+  Future<String> _desiredAvailabilityForSchedule(
+    int userId, {
+    required bool inWindow,
+  }) async {
+    if (!inWindow) {
+      return 'offline';
+    }
+
+    final row = await _loadUserRow(userId);
+    if (row == null) {
+      return 'offline';
+    }
+
+    final enabled = row['location_tracking_enabled'] == true;
+    final role = (row['id_rol'] as num?)?.toInt() ?? 0;
+    final active = row['activo'] == true;
+    if (!enabled || role != 4 || !active) {
+      return 'offline';
+    }
+
+    final hasActive = await hasActiveDeliveries(userId);
+    return hasActive ? 'ocupado' : 'disponible';
   }
 
   void _emit(String message, bool wasWritten) {

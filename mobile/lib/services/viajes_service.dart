@@ -165,6 +165,59 @@ class ViajesService {
     );
   }
 
+  Future<bool> completarEntrega({
+    required BuildContext context,
+    required int entregaId,
+    required String nombreReceptor,
+    String? observaciones,
+  }) async {
+    final navigator = Navigator.of(context);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+    var progressVisible = true;
+
+    try {
+      final data = <String, dynamic>{
+        'nombre_receptor': nombreReceptor,
+      };
+      if (observaciones != null && observaciones.trim().isNotEmpty) {
+        data['observaciones'] = observaciones;
+      }
+
+      await _api.client.put(
+        '/entregas/$entregaId/completar',
+        data: data,
+      );
+
+      if (progressVisible && navigator.canPop()) {
+        navigator.pop();
+        progressVisible = false;
+      }
+      return true;
+    } catch (error) {
+      if (progressVisible && navigator.canPop()) {
+        navigator.pop();
+        progressVisible = false;
+      }
+
+      if (context.mounted) {
+        final serviceException = ViajesServiceException.from(error);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al completar entrega: ${serviceException.message}'),
+            backgroundColor: Colors.redAccent,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+
+      return false;
+    }
+  }
+
   String? get currentUserId {
     final session = SessionStore.instance.session;
     return session?.usuario.idUsuario.toString();

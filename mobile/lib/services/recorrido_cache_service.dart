@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -59,18 +60,22 @@ class PendingRecorridoUpload {
   }
 }
 
+/// Cache local liviano para acumular puntos del recorrido por entrega.
 class RecorridoCacheService {
-  RecorridoCacheService._();
+  RecorridoCacheService._internal();
 
-  static final RecorridoCacheService instance = RecorridoCacheService._();
+  factory RecorridoCacheService() => _instance;
 
-  static const String _prefix = 'recorrido_cache_v1_';
-  static const String _pendingKey = 'recorrido_pending_uploads_v1';
-  static const String _activeKey = 'recorrido_active_delivery_by_user_v1';
+  static final RecorridoCacheService _instance = RecorridoCacheService._internal();
+  static final RecorridoCacheService instance = _instance;
+
+  static const String _keyPrefix = 'recorrido_cache_v1_';
+  static const String _pendingUploadsKey = 'recorrido_pending_uploads_v1';
+  static const String _activeDeliveryByUserKey = 'recorrido_active_delivery_by_user_v1';
 
   final Map<String, RecorridoCacheData> _memory = {};
 
-  String _key(String entregaId) => '$_prefix$entregaId';
+  String _key(String entregaId) => '$_keyPrefix$entregaId';
 
   Future<SharedPreferences> _prefsFresh() async {
     final prefs = await SharedPreferences.getInstance();
@@ -85,14 +90,19 @@ class RecorridoCacheService {
     required Position position,
   }) async {
     final current = await getCache(entregaId);
+    final speedKmh = position.speed >= 0 ? position.speed * 3.6 : 0.0;
+
     final nuevoPunto = RoutePointModel(
-      timestamp: position.timestamp,
+      timestamp: position.timestamp ?? DateTime.now(),
       lat: position.latitude,
       lng: position.longitude,
-      speed: position.speed >= 0 ? position.speed * 3.6 : 0.0,
+      speed: speedKmh,
+      calle: '',
+      referencia: '',
     );
 
     final puntos = [...(current?.puntos ?? const <RoutePointModel>[]), nuevoPunto];
+
     final data = RecorridoCacheData(
       entregaId: entregaId,
       repartidorId: repartidorId,
@@ -107,19 +117,17 @@ class RecorridoCacheService {
   }
 
   Future<RecorridoCacheData?> getCache(String entregaId) async {
-    if (_memory.containsKey(entregaId)) {
-      return _memory[entregaId];
-    }
-
     final prefs = await _prefsFresh();
     final raw = prefs.getString(_key(entregaId));
+
     if (raw == null || raw.isEmpty) {
-      return null;
+      return _memory[entregaId];
     }
 
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;
       final pointsRaw = map['puntos'] as List<dynamic>? ?? const [];
+
       final data = RecorridoCacheData(
         entregaId: map['entrega_id'] as String? ?? entregaId,
         repartidorId: map['repartidor_id'] as String? ?? '',
@@ -134,8 +142,9 @@ class RecorridoCacheService {
 
       _memory[entregaId] = data;
       return data;
-    } catch (_) {
-      return null;
+    } catch (e) {
+      debugPrint('Error reading recorrido cache $entregaId: $e');
+      return _memory[entregaId];
     }
   }
 
@@ -145,21 +154,113 @@ class RecorridoCacheService {
     await prefs.remove(_key(entregaId));
   }
 
+  Future<List<RecorridoCacheData>> getAllCaches() async {
+    final prefs = await _prefsFresh();
+    final keys = prefs.getKeys().where((k) => k.startsWith(_keyPrefix));
+    final all = <RecorridoCacheData>[];
+
+    for (final key in keys) {
+      final entregaId = key.substring(_keyPrefix.length);
+      final cache = await getCache(entregaId);
+      if (cache != null) {
+        all.add(cache);
+      }
+    }
+
+    return all;
+  }
+
+  Future<int> purgeStaleCaches({
+    Duration maxAge = const Duration(hours: 24),
+    String? repartidorId,
+  }) async {
+    final all = await getAllCaches();
+    if (all.isEmpty) return 0;
+
+    final now = DateTime.now();
+    int removed = 0;
+
+    for (final cache in all) {
+      if (repartidorId != null && cache.repartidorId != repartidorId) {
+        continue;
+      }
+
+      if (cache.puntos.isEmpty) {
+        await clearCache(cache.entregaId);
+        removed++;
+        continue;
+      }
+
+      final lastPointAt = cache.puntos.last.timestamp;
+      final isStale = now.difference(lastPointAt) > maxAge;
+      if (isStale) {
+        await clearCache(cache.entregaId);
+        removed++;
+      }
+    }
+
+    if (removed > 0) {
+      debugPrint('Purged stale recorrido caches: $removed');
+    }
+    return removed;
+  }
+
+  Future<RecorridoCacheData?> findBestCacheForUser({
+    required String repartidorId,
+    String? preferredEntregaId,
+    int minPoints = 1,
+  }) async {
+    if (preferredEntregaId != null) {
+      final preferred = await getCache(preferredEntregaId);
+      if (preferred != null &&
+          preferred.repartidorId == repartidorId &&
+          preferred.puntos.length >= minPoints) {
+        return preferred;
+      }
+    }
+
+    final activeEntregaId = await getActiveDeliveryForUser(repartidorId);
+    if (activeEntregaId != null && activeEntregaId.isNotEmpty) {
+      final active = await getCache(activeEntregaId);
+      if (active != null &&
+          active.repartidorId == repartidorId &&
+          active.puntos.length >= minPoints) {
+        return active;
+      }
+    }
+
+    final all = await getAllCaches();
+    final candidates = all
+        .where((c) => c.repartidorId == repartidorId && c.puntos.length >= minPoints)
+        .toList()
+      ..sort((a, b) {
+        final byPoints = b.puntos.length.compareTo(a.puntos.length);
+        if (byPoints != 0) return byPoints;
+        return b.fechaInicio.compareTo(a.fechaInicio);
+      });
+
+    if (candidates.isEmpty) return null;
+    return candidates.first;
+  }
+
   Future<void> setActiveDeliveryForUser({
     required String userId,
     required String entregaId,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-    final map = await _readMap(prefs, _activeKey);
+    final map = await _readActiveDeliveryMap(prefs);
     map[userId] = entregaId;
-    await prefs.setString(_activeKey, jsonEncode(map));
+    await prefs.setString(_activeDeliveryByUserKey, jsonEncode(map));
   }
 
   Future<String?> getActiveDeliveryForUser(String userId) async {
     final prefs = await _prefsFresh();
-    final map = await _readMap(prefs, _activeKey);
+    final map = await _readActiveDeliveryMap(prefs);
     final value = map[userId];
-    return value is String && value.isNotEmpty ? value : null;
+    if (value is String && value.isNotEmpty) {
+      return value;
+    }
+    return null;
   }
 
   Future<void> clearActiveDeliveryForUser({
@@ -167,22 +268,19 @@ class RecorridoCacheService {
     String? onlyIfEntregaId,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-    final map = await _readMap(prefs, _activeKey);
+    final map = await _readActiveDeliveryMap(prefs);
     final current = map[userId];
-    if (current == null) {
-      return;
-    }
-    if (onlyIfEntregaId != null && current != onlyIfEntregaId) {
-      return;
-    }
+    if (current == null) return;
+    if (onlyIfEntregaId != null && current != onlyIfEntregaId) return;
     map.remove(userId);
-    await prefs.setString(_activeKey, jsonEncode(map));
+    await prefs.setString(_activeDeliveryByUserKey, jsonEncode(map));
   }
 
   Future<void> upsertPendingUpload(PendingRecorridoUpload upload) async {
     final prefs = await SharedPreferences.getInstance();
-    final map = await _readMap(prefs, _pendingKey);
-    map[upload.entregaId] = <String, dynamic>{
+    final map = await _readPendingMap(prefs);
+
+    map[upload.entregaId] = {
       'entrega_id': upload.entregaId,
       'repartidor_id': upload.repartidorId,
       'id_pedido': upload.idPedido,
@@ -190,25 +288,25 @@ class RecorridoCacheService {
       'queued_at_ms': upload.queuedAt.millisecondsSinceEpoch,
       'retry_count': upload.retryCount,
       'last_error': upload.lastError,
-      'puntos': upload.puntos.map((p) => p.toJson()).toList(),
+      'puntos': upload.puntos.map(_pointToJson).toList(),
     };
-    await prefs.setString(_pendingKey, jsonEncode(map));
+
+    await prefs.setString(_pendingUploadsKey, jsonEncode(map));
   }
 
   Future<void> removePendingUpload(String entregaId) async {
     final prefs = await SharedPreferences.getInstance();
-    final map = await _readMap(prefs, _pendingKey);
+    final map = await _readPendingMap(prefs);
+    if (!map.containsKey(entregaId)) return;
     map.remove(entregaId);
-    await prefs.setString(_pendingKey, jsonEncode(map));
+    await prefs.setString(_pendingUploadsKey, jsonEncode(map));
   }
 
-  Future<List<PendingRecorridoUpload>> getPendingUploads({
-    String? repartidorId,
-  }) async {
+  Future<List<PendingRecorridoUpload>> getPendingUploads({String? repartidorId}) async {
     final prefs = await _prefsFresh();
-    final map = await _readMap(prefs, _pendingKey);
-    final uploads = <PendingRecorridoUpload>[];
+    final map = await _readPendingMap(prefs);
 
+    final uploads = <PendingRecorridoUpload>[];
     for (final entry in map.entries) {
       try {
         final raw = entry.value as Map<String, dynamic>;
@@ -217,9 +315,9 @@ class RecorridoCacheService {
           continue;
         }
 
-        final pointsRaw = raw['puntos'] as List<dynamic>? ?? const [];
+        final pointsRaw = (raw['puntos'] as List<dynamic>? ?? const []);
         final points = pointsRaw
-            .map((item) => RoutePointModel.fromJson(item as Map<String, dynamic>))
+            .map((item) => _pointFromJson(item as Map<String, dynamic>))
             .toList();
 
         uploads.add(
@@ -238,8 +336,8 @@ class RecorridoCacheService {
             lastError: raw['last_error'] as String?,
           ),
         );
-      } catch (_) {
-        continue;
+      } catch (e) {
+        debugPrint('Error parsing pending recorrido upload ${entry.key}: $e');
       }
     }
 
@@ -247,33 +345,71 @@ class RecorridoCacheService {
     return uploads;
   }
 
-  Future<void> _persist(String entregaId, RecorridoCacheData data) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _key(entregaId),
-      jsonEncode(<String, dynamic>{
-        'entrega_id': data.entregaId,
-        'repartidor_id': data.repartidorId,
-        'id_pedido': data.idPedido,
-        'fecha_inicio_ms': data.fechaInicio.millisecondsSinceEpoch,
-        'puntos': data.puntos.map((p) => p.toJson()).toList(),
-      }),
-    );
-  }
-
-  Future<Map<String, dynamic>> _readMap(SharedPreferences prefs, String key) async {
-    final raw = prefs.getString(key);
+  Future<Map<String, dynamic>> _readPendingMap(SharedPreferences prefs) async {
+    final raw = prefs.getString(_pendingUploadsKey);
     if (raw == null || raw.isEmpty) {
       return <String, dynamic>{};
     }
+
     try {
       return jsonDecode(raw) as Map<String, dynamic>;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Error reading pending recorrido uploads: $e');
       return <String, dynamic>{};
     }
   }
 
-  RoutePointModel _pointFromJson(Map<String, dynamic> json) {
-    return RoutePointModel.fromJson(json);
+  Future<Map<String, dynamic>> _readActiveDeliveryMap(SharedPreferences prefs) async {
+    final raw = prefs.getString(_activeDeliveryByUserKey);
+    if (raw == null || raw.isEmpty) {
+      return <String, dynamic>{};
+    }
+
+    try {
+      return jsonDecode(raw) as Map<String, dynamic>;
+    } catch (e) {
+      debugPrint('Error reading active delivery map: $e');
+      return <String, dynamic>{};
+    }
+  }
+
+  Future<void> _persist(String entregaId, RecorridoCacheData data) async {
+    final prefs = await SharedPreferences.getInstance();
+
+    final payload = {
+      'entrega_id': data.entregaId,
+      'repartidor_id': data.repartidorId,
+      'id_pedido': data.idPedido,
+      'fecha_inicio_ms': data.fechaInicio.millisecondsSinceEpoch,
+      'puntos': data.puntos.map(_pointToJson).toList(),
+    };
+
+    await prefs.setString(_key(entregaId), jsonEncode(payload));
+  }
+
+  Map<String, dynamic> _pointToJson(RoutePointModel point) {
+    return {
+      'timestamp_ms': point.timestamp.millisecondsSinceEpoch,
+      'lat': point.lat,
+      'lng': point.lng,
+      'speed': point.speed,
+      'calle': point.calle,
+      'referencia': point.referencia,
+      'distancia_km': point.distanciaKm,
+    };
+  }
+
+  RoutePointModel _pointFromJson(Map<String, dynamic> map) {
+    return RoutePointModel(
+      timestamp: DateTime.fromMillisecondsSinceEpoch(
+        (map['timestamp_ms'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+      ),
+      lat: (map['lat'] as num?)?.toDouble() ?? 0,
+      lng: (map['lng'] as num?)?.toDouble() ?? 0,
+      speed: (map['speed'] as num?)?.toDouble() ?? 0,
+      calle: map['calle'] as String? ?? '',
+      referencia: map['referencia'] as String? ?? '',
+      distanciaKm: (map['distancia_km'] as num?)?.toDouble(),
+    );
   }
 }

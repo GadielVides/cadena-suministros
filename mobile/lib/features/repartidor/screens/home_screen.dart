@@ -16,6 +16,7 @@ import '../../../services/logistica_service.dart';
 import '../../../services/tracking_service.dart';
 import 'tracking_screen.dart';
 import 'viajes_tab.dart';
+import 'completar_entrega_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -40,6 +41,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   late Future<List<LogisticaModel>> _deliveriesFuture;
   bool _loadingDeliveries = false;
   bool _trackingInitialized = false;
+
+  LogisticaModel? get _entregaEnCamino {
+    for (final d in _activeDeliveries) {
+      if (d.estado.toLowerCase() == 'en_camino') return d;
+    }
+    return null;
+  }
 
   int _navToPage(int navIndex) {
     if (navIndex <= 1) return navIndex;
@@ -420,7 +428,36 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
   Widget _buildCenterFab(bool isLight, bool hasDeliveries) {
     return GestureDetector(
-      onTap: hasDeliveries ? () => _onItemTapped(2) : null,
+      onTap: !hasDeliveries
+          ? null
+          : () async {
+              final camino = _entregaEnCamino;
+              if (camino != null) {
+                if (camino.idEntrega != null && camino.idEntrega != 0) {
+                  final result = await Navigator.push<bool>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => CompletarEntregaScreen(entrega: camino),
+                    ),
+                  );
+                  if (result == true) {
+                    _refreshDeliveries();
+                  }
+                } else {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Entrega en curso, esperando sincronización'),
+                        backgroundColor: Colors.orangeAccent,
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  }
+                }
+              } else {
+                _onItemTapped(2);
+              }
+            },
       child: Container(
         width: 58,
         height: 58,
