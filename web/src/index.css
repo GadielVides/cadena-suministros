@@ -494,6 +494,69 @@
     filter: saturate(0.8) brightness(0.9);
   }
 
+  /* === LEAFLET MAP DARK MODE TILE INVERSION === */
+  .leaflet-tile-container img {
+    filter: invert(100%) hue-rotate(200deg) brightness(80%) contrast(90%) saturate(80%);
+  }
+  .light .leaflet-tile-container img {
+    filter: none;
+  }
+
+  /* === LEAFLET POPUPS — AURORA NEUMORPHIC GLASS STYLING === */
+  .leaflet-popup-content-wrapper {
+    background: rgba(20, 17, 54, 0.95) !important;
+    backdrop-filter: blur(20px) !important;
+    -webkit-backdrop-filter: blur(20px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    box-shadow:
+      -6px -6px 16px rgba(255, 255, 255, 0.02),
+      6px 6px 18px rgba(0, 0, 0, 0.7),
+      inset 1px 1px 0 rgba(255, 255, 255, 0.05) !important;
+    color: rgba(255, 255, 255, 0.95) !important;
+    border-radius: 20px !important;
+    padding: 0 !important;
+    overflow: hidden;
+  }
+
+  .leaflet-popup-tip {
+    background: rgba(20, 17, 54, 0.95) !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    box-shadow: 6px 6px 18px rgba(0, 0, 0, 0.7) !important;
+  }
+
+  .light .leaflet-popup-content-wrapper {
+    background: rgba(255, 255, 255, 0.75) !important;
+    border: 1px solid rgba(255, 255, 255, 0.6) !important;
+    box-shadow:
+      0 4px 24px rgba(106, 17, 203, 0.08),
+      inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+    color: rgba(15, 12, 41, 0.9) !important;
+  }
+
+  .light .leaflet-popup-tip {
+    background: rgba(255, 255, 255, 0.75) !important;
+    border: 1px solid rgba(255, 255, 255, 0.6) !important;
+    box-shadow: 0 4px 24px rgba(106, 17, 203, 0.08) !important;
+  }
+
+  .leaflet-popup-content {
+    margin: 16px 20px !important;
+    line-height: 1.4 !important;
+  }
+
+  .custom-popup .leaflet-popup-content {
+    margin: 10px !important;
+  }
+
+  .leaflet-popup-close-button {
+    color: rgba(255, 255, 255, 0.5) !important;
+    padding: 8px 8px 0 0 !important;
+  }
+
+  .light .leaflet-popup-close-button {
+    color: rgba(15, 12, 41, 0.5) !important;
+  }
+
   @media (max-width: 640px) {
     .glass-card-3d {
       border-radius: 18px;

@@ -1,0 +1,39 @@
+/* ── Leaflet Dark Mode Style overrides (Solid dark surface matching Design System) ── */
+
+.dark .leaflet-popup-content-wrapper {
+  background: #141136 !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6) !important;
+  border-radius: 20px !important;
+  padding: 0 !important;
+}
+
+.dark .leaflet-popup-tip {
+  background: #141136 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6) !important;
+}
+
+/* Close button */
+.dark .leaflet-popup-close-button {
+  color: rgba(255, 255, 255, 0.5) !important;
+}
+.dark .leaflet-popup-close-button:hover {
+  color: #ffffff !important;
+}
+
+/* Inner content */
+.dark .leaflet-popup-content {
+  color: #ffffff !important;
+}
+
+/* Custom Popup content margins */
+.dark .custom-popup .leaflet-popup-content {
+  margin: 10px !important;
+}
+
+/* Dark Map tiles inversion */
+.dark .leaflet-tile-container img {
+  filter: invert(100%) hue-rotate(200deg) brightness(80%) contrast(90%) saturate(80%) !important;
+}
