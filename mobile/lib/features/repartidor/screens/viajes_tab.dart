@@ -14,11 +14,9 @@ class ViajesTab extends StatefulWidget {
   const ViajesTab({
     super.key,
     required this.currentUserId,
-    required this.onOpenTracking,
   });
 
   final int currentUserId;
-  final VoidCallback onOpenTracking;
 
   @override
   State<ViajesTab> createState() => _ViajesTabState();
@@ -302,7 +300,6 @@ class _ViajesTabState extends State<ViajesTab>
 
     if (started && mounted) {
       await _reloadDeliveries();
-      widget.onOpenTracking();
     }
   }
 

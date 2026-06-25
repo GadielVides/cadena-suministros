@@ -1,8 +1,9 @@
-﻿import { useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import './MapaGPS.dark.css'
 import { PageTitle } from '../../../components/ui/PageTitle'
 import api from '../../../api/axios'
 import { useReverseGeocode } from '../../../hooks/useReverseGeocode'
@@ -50,9 +51,9 @@ const trackingIcon = L.divIcon({
 
 const deliveryIcon = L.divIcon({
   className: '',
-  html: '<div style="width:16px;height:16px;border-radius:9999px;background:linear-gradient(135deg,#6A11CB,#2575FC);border:2px solid rgba(255,255,255,0.9);box-shadow:0 0 0 6px rgba(106,17,203,0.14)"></div>',
-  iconSize: [16, 16],
-  iconAnchor: [8, 8],
+  html: '<div style="width:28px;height:28px;border-radius:9999px;background:linear-gradient(135deg,#6A11CB,#2575FC);border:2px solid rgba(255,255,255,0.95);box-shadow:0 0 0 6px rgba(106,17,203,0.14);display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1">📦</div>',
+  iconSize: [28, 28],
+  iconAnchor: [14, 14],
 })
 
 const clientIcon = L.divIcon({
@@ -110,8 +111,15 @@ export function MapaGPSPage() {
       return
     }
 
+    const lat = toNullableNumber(item.latitud)
+    const lon = toNullableNumber(item.longitud)
+
+    if (lat === null || lon === null) {
+      return
+    }
+
     setLoadingTrackingId(item.id)
-    const address = await reverseGeocodeWithCache(item.latitud, item.longitud)
+    const address = await reverseGeocodeWithCache(lat, lon)
     if (address) {
       setTrackingAddressById((current) => ({ ...current, [item.id]: address }))
     }
@@ -259,29 +267,38 @@ export function MapaGPSPage() {
               })()
             ))}
 
-            {tracking.map((p) => (
-              <Marker
-                key={`tracking-${p.id}`}
-                position={[p.latitud, p.longitud]}
-                icon={trackingIcon}
-                eventHandlers={{ click: () => { void handleTrackingClick(p) } }}
-              >
-                <Popup>
-                  <div className="space-y-1 text-sm">
-                    <p className="font-semibold text-white">{p.usuario_nombre} {p.usuario_apellido}</p>
-                    <p className="text-white/70">
-                      {trackingAddressById[p.id] ?? (loadingTrackingId === p.id ? 'Obteniendo direcciÃ³n...' : 'Sin direcciÃ³n disponible')}
-                    </p>
-                    <p className="text-xs text-white/40">
-                      Actualizado: {new Date(p.updated_at).toLocaleString()}
-                    </p>
-                    <p className="text-xs text-white/40">
-                      Lat: {p.latitud.toFixed(5)} Â· Lng: {p.longitud.toFixed(5)}
-                    </p>
-                  </div>
-                </Popup>
-              </Marker>
-            ))}
+            {tracking.map((p) => {
+              const lat = toNullableNumber(p.latitud)
+              const lon = toNullableNumber(p.longitud)
+
+              if (lat === null || lon === null) {
+                return null
+              }
+
+              return (
+                <Marker
+                  key={`tracking-${p.id}`}
+                  position={[lat, lon]}
+                  icon={trackingIcon}
+                  eventHandlers={{ click: () => { void handleTrackingClick(p) } }}
+                >
+                  <Popup>
+                    <div className="space-y-1 text-sm">
+                      <p className="font-semibold text-white">{p.usuario_nombre} {p.usuario_apellido}</p>
+                      <p className="text-white/70">
+                        {trackingAddressById[p.id] ?? (loadingTrackingId === p.id ? 'Obteniendo dirección...' : 'Sin dirección disponible')}
+                      </p>
+                      <p className="text-xs text-white/40">
+                        Actualizado: {new Date(p.updated_at).toLocaleString()}
+                      </p>
+                      <p className="text-xs text-white/40">
+                        Lat: {lat.toFixed(5)} · Lng: {lon.toFixed(5)}
+                      </p>
+                    </div>
+                  </Popup>
+                </Marker>
+              )
+            })}
           </MapContainer>
         </div>
       </div>

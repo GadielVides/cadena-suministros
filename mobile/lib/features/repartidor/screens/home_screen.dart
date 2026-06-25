@@ -16,6 +16,7 @@ import '../../../services/logistica_service.dart';
 import '../../../services/tracking_service.dart';
 import 'tracking_screen.dart';
 import 'viajes_tab.dart';
+import 'completar_entrega_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -40,6 +41,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   late Future<List<LogisticaModel>> _deliveriesFuture;
   bool _loadingDeliveries = false;
   bool _trackingInitialized = false;
+
+  LogisticaModel? get _entregaEnCamino {
+    for (final d in _activeDeliveries) {
+      if (d.estado.toLowerCase() == 'en_camino') return d;
+    }
+    return null;
+  }
 
   int _navToPage(int navIndex) {
     if (navIndex <= 1) return navIndex;
@@ -103,10 +111,23 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       final deliveries = await _logisticaService.getActiveByRepartidor(user.idUsuario);
       if (!mounted) return deliveries;
 
-      setState(() {
-        _activeDeliveries = deliveries;
+      final filtered = deliveries.where((d) {
+        final est = d.estado.toLowerCase();
+        return est == 'completado' || est == 'cancelado' || est == 'en_camino';
+      }).toList();
+
+      filtered.sort((a, b) {
+        final aEnRuta = a.estado.toLowerCase() == 'en_camino';
+        final bEnRuta = b.estado.toLowerCase() == 'en_camino';
+        if (aEnRuta && !bEnRuta) return -1;
+        if (!aEnRuta && bEnRuta) return 1;
+        return b.idLogistica.compareTo(a.idLogistica);
       });
-      return deliveries;
+
+      setState(() {
+        _activeDeliveries = filtered;
+      });
+      return filtered;
     } finally {
       if (mounted) {
         setState(() {
@@ -134,6 +155,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
+
   void _onPageChanged(int pageIndex) {
     final navIndex = _pageToNav(pageIndex);
     setState(() {
@@ -143,7 +165,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _onWillPop() async {
-    if (_activeDeliveries.isNotEmpty) {
+    final hasActive = _activeDeliveries.any((d) => d.estado.toLowerCase() == 'en_camino');
+    if (hasActive) {
       if (!mounted) return;
 
       await showDialog<void>(
@@ -324,10 +347,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     final branchLabel = branchName != null && branchName.isNotEmpty
         ? branchName
         : _branchLabel(user?.idSucursal);
-    final hasDeliveries = _activeDeliveries.isNotEmpty;
+    final hasEntregaEnRuta = _entregaEnCamino != null;
     final isLight = Theme.of(context).brightness == Brightness.light;
 
-    if (hasDeliveries) {
+    if (hasEntregaEnRuta) {
       if (_notchController.status != AnimationStatus.completed) {
         _notchController.forward();
       }
@@ -364,7 +387,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   ),
                   ViajesTab(
                     currentUserId: currentUserId,
-                    onOpenTracking: () => _onItemTapped(2),
                   ),
                   const TrackingScreen(),
                   _ProfileTab(
@@ -406,11 +428,11 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             ),
           ),
         ),
-        bottomNavigationBar: _buildBottomNavigationBar(isLight, hasDeliveries),
-        floatingActionButton: hasDeliveries
+        bottomNavigationBar: _buildBottomNavigationBar(isLight, hasEntregaEnRuta),
+        floatingActionButton: hasEntregaEnRuta
             ? ScaleTransition(
                 scale: _fabScaleAnimation,
-                child: _buildCenterFab(isLight, hasDeliveries),
+                child: _buildCenterFab(isLight, hasEntregaEnRuta),
               )
             : null,
         floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
@@ -418,9 +440,34 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
-  Widget _buildCenterFab(bool isLight, bool hasDeliveries) {
+  Widget _buildCenterFab(bool isLight, bool hasEntregaEnRuta) {
     return GestureDetector(
-      onTap: hasDeliveries ? () => _onItemTapped(2) : null,
+      onTap: () async {
+        final camino = _entregaEnCamino;
+        if (camino == null) return;
+
+        if (camino.idEntrega != null && camino.idEntrega != 0) {
+          final result = await Navigator.push<bool>(
+            context,
+            MaterialPageRoute(
+              builder: (context) => CompletarEntregaScreen(entrega: camino),
+            ),
+          );
+          if (result == true) {
+            _refreshDeliveries();
+          }
+        } else {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Entrega en curso, esperando sincronización'),
+                backgroundColor: Colors.orangeAccent,
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+        }
+      },
       child: Container(
         width: 58,
         height: 58,
@@ -455,7 +502,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
-  Widget _buildBottomNavigationBar(bool isLight, bool hasDeliveries) {
+  Widget _buildBottomNavigationBar(bool isLight, bool hasEntregaEnRuta) {
     return Container(
       decoration: BoxDecoration(
         color: isLight ? NeumorphicHelper.baseLight : NeumorphicHelper.baseDark,
@@ -476,20 +523,20 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           return BottomAppBar(
             color: isLight ? NeumorphicHelper.baseLight : NeumorphicHelper.baseDark,
             elevation: 0,
-            shape: hasDeliveries ? const CircularNotchedRectangle() : null,
+            shape: hasEntregaEnRuta ? const CircularNotchedRectangle() : null,
             notchMargin: 4,
-            child: SizedBox(height: 65, child: _buildNavItemsExact()),
+            child: SizedBox(height: 65, child: _buildNavItemsExact(hasEntregaEnRuta)),
           );
         },
       ),
     );
   }
 
-  Widget _buildNavItemsExact() {
+  Widget _buildNavItemsExact(bool hasEntregaEnRuta) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final double totalWidth = constraints.maxWidth;
-        final double centralSpace = _activeDeliveries.isNotEmpty ? 72.0 : 0.0;
+        final double centralSpace = hasEntregaEnRuta ? 72.0 : 0.0;
         final double availableWidth = totalWidth - centralSpace;
         final double itemWidth = availableWidth / 4;
 
@@ -669,7 +716,7 @@ class _DashboardTab extends StatelessWidget {
                 ),
                 TimelineHeader(
                   title: 'Entregas recientes',
-                  countLabel: 'Activas: ${loaded ? deliveries.length : 0}',
+                  countLabel: 'Activas: ${loaded ? deliveries.where((d) => d.estado.toLowerCase() == 'en_camino').length : 0}',
                 ),
                 TimelineList(
                   entregas: deliveries.take(3).toList(),

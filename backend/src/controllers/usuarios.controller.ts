@@ -253,3 +253,103 @@ export const eliminarUsuario = async (
     res.status(500).json({ ok: false, mensaje: 'Error al eliminar usuario' });
   }
 };
+
+export const obtenerEstadoTracking = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const idUsuario = parseId(req.params.id);
+
+    if (!idUsuario) {
+      res.status(400).json({ ok: false, mensaje: 'Id de usuario invalido' });
+      return;
+    }
+
+    if (!req.usuario) {
+      res.status(401).json({ ok: false, mensaje: 'No autenticado' });
+      return;
+    }
+
+    if (req.usuario.id_usuario !== idUsuario && req.usuario.id_rol !== 1) {
+      res.status(403).json({ ok: false, mensaje: 'No autorizado para consultar este estado' });
+      return;
+    }
+
+    const { rows } = await pool.query(
+      `
+      SELECT id_usuario, id_rol, activo, estado_disponibilidad, location_tracking_enabled
+      FROM usuarios
+      WHERE id_usuario = $1
+      `,
+      [idUsuario]
+    );
+
+    if (rows.length === 0) {
+      res.status(404).json({ ok: false, mensaje: 'Usuario no encontrado' });
+      return;
+    }
+
+    res.json({ ok: true, data: rows[0] });
+  } catch (error) {
+    res.status(500).json({ ok: false, mensaje: 'Error al obtener estado de tracking' });
+  }
+};
+
+export const actualizarEstadoTracking = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const idUsuario = parseId(req.params.id);
+
+    if (!idUsuario) {
+      res.status(400).json({ ok: false, mensaje: 'Id de usuario invalido' });
+      return;
+    }
+
+    if (!req.usuario) {
+      res.status(401).json({ ok: false, mensaje: 'No autenticado' });
+      return;
+    }
+
+    if (req.usuario.id_usuario !== idUsuario && req.usuario.id_rol !== 1) {
+      res.status(403).json({ ok: false, mensaje: 'No autorizado para actualizar este estado' });
+      return;
+    }
+
+    const { estado_disponibilidad } = req.body as {
+      estado_disponibilidad?: string;
+    };
+
+    if (!estado_disponibilidad) {
+      res.status(400).json({ ok: false, mensaje: 'estado_disponibilidad es requerido' });
+      return;
+    }
+
+    const allowedStates = ['disponible', 'ocupado', 'offline'];
+    if (!allowedStates.includes(estado_disponibilidad)) {
+      res.status(400).json({ ok: false, mensaje: 'estado_disponibilidad no permitido' });
+      return;
+    }
+
+    const { rows } = await pool.query(
+      `
+      UPDATE usuarios
+      SET estado_disponibilidad = $1
+      WHERE id_usuario = $2
+      RETURNING id_usuario, estado_disponibilidad
+      `,
+      [estado_disponibilidad, idUsuario]
+    );
+
+    if (rows.length === 0) {
+      res.status(404).json({ ok: false, mensaje: 'Usuario no encontrado' });
+      return;
+    }
+
+    res.json({ ok: true, data: rows[0] });
+  } catch (error) {
+    res.status(500).json({ ok: false, mensaje: 'Error al actualizar estado de tracking' });
+  }
+};

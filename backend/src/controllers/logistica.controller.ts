@@ -18,6 +18,11 @@ interface LogisticaRow {
   pedido_direccion?: string;
   pedido_estado?: string;
   pedido_codigo?: string;
+  pedido_latitud?: number | null;
+  pedido_longitud?: number | null;
+  pedido_lugar_legible?: string | null;
+  cliente_nombre?: string;
+  cliente_apellido?: string;
   repartidor_codigo?: string;
   vehiculo_codigo?: string;
   codigo?: string;
@@ -42,6 +47,9 @@ const normalizeLogisticaRow = (row: LogisticaRow): LogisticaRow => ({
   id_admin: toNullableNumber(row.id_admin) ?? row.id_admin,
   id_vehiculo: toNullableNumber(row.id_vehiculo) ?? row.id_vehiculo,
   id_entrega: toNullableNumber(row.id_entrega),
+  pedido_latitud: toNullableNumber(row.pedido_latitud),
+  pedido_longitud: toNullableNumber(row.pedido_longitud),
+  pedido_lugar_legible: row.pedido_lugar_legible ?? null,
   codigo: codigoLogistica(row.id_logistica),
   vehiculo_codigo: codigoVehiculo(row.id_vehiculo),
 });
@@ -271,13 +279,20 @@ export const listarLogisticaPorRepartidor = async (
              u.nombre AS repartidor_nombre, u.apellido AS repartidor_apellido,
              v.placa AS vehiculo_placa,
              p.direccion_entrega AS pedido_direccion,
-             p.estado AS pedido_estado
+             p.estado AS pedido_estado,
+             p.codigo AS pedido_codigo,
+             p.latitud AS pedido_latitud,
+             p.longitud AS pedido_longitud,
+             p.lugar_legible AS pedido_lugar_legible,
+             c.nombre AS cliente_nombre,
+             c.apellido AS cliente_apellido
       FROM logistica l
       INNER JOIN usuarios u ON u.id_usuario = l.id_repartidor
       INNER JOIN vehiculos v ON v.id_vehiculo = l.id_vehiculo
       INNER JOIN pedidos p ON p.id_pedido = l.id_pedido
+      INNER JOIN clientes c ON c.id_cliente = p.id_cliente
       LEFT JOIN entregas e ON e.id_logistica = l.id_logistica
-      WHERE l.id_repartidor = $1 AND l.estado IN ('asignado', 'en_camino')
+      WHERE l.id_repartidor = $1 AND l.estado IN ('asignado', 'en_camino', 'completado', 'cancelado')
       ORDER BY l.id_logistica DESC
       `,
       [idRepartidor]

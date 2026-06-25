@@ -6,6 +6,8 @@ import {
   eliminarUsuario,
   listarUsuarios,
   obtenerUsuario,
+  obtenerEstadoTracking,
+  actualizarEstadoTracking,
 } from '../controllers/usuarios.controller';
 import { verificarRol, verificarToken } from '../middlewares/auth.middleware';
 
@@ -181,5 +183,7 @@ router.post('/', verificarToken, verificarRol(1), crearUsuario);
 router.put('/:id', verificarToken, verificarRol(1), actualizarUsuario);
 router.put('/:id/password', verificarToken, verificarRol(1), actualizarPassword);
 router.delete('/:id', verificarToken, verificarRol(1), eliminarUsuario);
+router.get('/:id/estado-tracking', verificarToken, obtenerEstadoTracking);
+router.put('/:id/estado-tracking', verificarToken, actualizarEstadoTracking);
 
 export default router;
