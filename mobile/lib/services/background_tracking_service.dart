@@ -6,11 +6,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:dio/dio.dart';
 
-import '../core/config/supabase_config.dart';
+import '../core/network/api_client.dart';
+import '../core/storage/session_store.dart';
 import 'recorridos_service.dart';
+import 'package:permission_handler/permission_handler.dart';
 
-const String kTrackingNotificationChannelId = 'cs_tracking_channel';
+const String kTrackingNotificationChannelId = 'my_foreground';
 const int kTrackingNotificationId = 9001;
 
 Future<void> initializeBackgroundTrackingService() async {
@@ -46,6 +49,24 @@ Future<void> startBackgroundTracking(
   }
 
   try {
+    var status = await Permission.notification.status;
+    if (!status.isGranted) {
+      status = await Permission.notification.request();
+    }
+
+    var locStatus = await Permission.locationAlways.status;
+    if (!locStatus.isGranted) {
+      locStatus = await Permission.locationAlways.request();
+      if (!locStatus.isGranted) {
+        locStatus = await Permission.location.request();
+      }
+    }
+
+    if (!status.isGranted) {
+      debugPrint('No notification permissions granted, background service cannot start safely on Android 13+');
+      return;
+    }
+
     final service = FlutterBackgroundService();
     final running = await service.isRunning();
 
@@ -94,8 +115,9 @@ Future<void> stopBackgroundTracking({String? sessionId}) async {
 @pragma('vm:entry-point')
 void backgroundTrackingOnStart(ServiceInstance service) async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SessionStore.instance.initialize();
 
-  final supabase = SupabaseConfig.client;
+  final api = ApiClient.instance;
   final battery = Battery();
 
   String? currentUserId;
@@ -122,17 +144,20 @@ void backgroundTrackingOnStart(ServiceInstance service) async {
   const int workdayEndMinute = 40;
 
   Future<Map<String, dynamic>?> loadUserRow(int userId) async {
-    final rows = (await supabase
-        .from('usuarios')
-        .select('id_usuario,id_rol,activo,estado_disponibilidad,location_tracking_enabled')
-        .eq('id_usuario', userId)
-        .limit(1)) as List<Map<String, dynamic>>;
-
-    if (rows.isEmpty) {
+    try {
+      final response = await api.client.get('/usuarios/$userId/estado-tracking');
+      return response.data['data'] as Map<String, dynamic>?;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        debugPrint('AUTH_EXPIRED: tracking detenido por sesión expirada para usuario $userId');
+      } else {
+        debugPrint('Error loadUserRow: $e');
+      }
+      return null;
+    } catch (e) {
+      debugPrint('Error loadUserRow: $e');
       return null;
     }
-
-    return rows.first;
   }
 
   bool isSunday(DateTime now) => now.weekday == DateTime.sunday;
@@ -147,14 +172,19 @@ void backgroundTrackingOnStart(ServiceInstance service) async {
 
   Future<bool> hasActiveDeliveries(int userId) async {
     try {
-      final rows = (await supabase
-          .from('logistica')
-          .select('id_logistica')
-          .eq('id_repartidor', userId)
-          .eq('estado', 'en_camino')
-          .limit(1)) as List<Map<String, dynamic>>;
-      return rows.isNotEmpty;
-    } catch (_) {
+      final response = await api.client.get('/logistica/repartidor/$userId');
+      final data = (response.data['data'] as List<dynamic>?) ?? [];
+      return data.any((item) =>
+          (item as Map<String, dynamic>)['estado']?.toString().toLowerCase() == 'en_camino');
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        debugPrint('AUTH_EXPIRED: tracking detenido por sesión expirada para usuario $userId');
+      } else {
+        debugPrint('Error checking active deliveries: $e');
+      }
+      return false;
+    } catch (e) {
+      debugPrint('Error checking active deliveries: $e');
       return false;
     }
   }
@@ -210,13 +240,19 @@ void backgroundTrackingOnStart(ServiceInstance service) async {
       return;
     }
 
-    await supabase
-        .from('usuarios')
-        .update(<String, dynamic>{
-          'estado_disponibilidad': desired,
-          if (desired == 'offline') 'ultima_conexion': DateTime.now().toIso8601String(),
-        })
-        .eq('id_usuario', userId);
+    try {
+      await api.client.put('/usuarios/$userId/estado-tracking', data: <String, dynamic>{
+        'estado_disponibilidad': desired,
+      });
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        debugPrint('AUTH_EXPIRED: tracking detenido por sesión expirada para usuario $userId');
+      } else {
+        debugPrint('Error updating availability for user $userId: $e');
+      }
+    } catch (e) {
+      debugPrint('Error updating availability for user $userId: $e');
+    }
   }
 
   Future<double?> readBatteryLevel() async {
@@ -229,19 +265,22 @@ void backgroundTrackingOnStart(ServiceInstance service) async {
 
   Future<int?> resolveActiveLogisticaId(int userId) async {
     try {
-      final rows = (await supabase
-          .from('logistica')
-          .select('id_logistica')
-          .eq('id_repartidor', userId)
-          .eq('estado', 'en_camino')
-          .limit(1)) as List<Map<String, dynamic>>;
-
-      if (rows.isEmpty) {
-        return null;
+      final response = await api.client.get('/logistica/repartidor/$userId');
+      final data = (response.data['data'] as List<dynamic>?) ?? [];
+      final match = data.firstWhere(
+        (item) => (item as Map<String, dynamic>)['estado']?.toString().toLowerCase() == 'en_camino',
+        orElse: () => null,
+      );
+      return match != null ? (match['id_logistica'] as num?)?.toInt() : null;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        debugPrint('AUTH_EXPIRED: tracking detenido por sesión expirada para usuario $userId');
+      } else {
+        debugPrint('Error resolving active logistica id: $e');
       }
-
-      return (rows.first['id_logistica'] as num?)?.toInt();
-    } catch (_) {
+      return null;
+    } catch (e) {
+      debugPrint('Error resolving active logistica id: $e');
       return null;
     }
   }
@@ -300,13 +339,15 @@ void backgroundTrackingOnStart(ServiceInstance service) async {
       final uid = int.tryParse(uidRaw);
       if (uid != null) {
         try {
-          await supabase
-              .from('usuarios')
-              .update(<String, dynamic>{
-                'estado_disponibilidad': 'offline',
-                'ultima_conexion': DateTime.now().toIso8601String(),
-              })
-              .eq('id_usuario', uid);
+          await api.client.put('/usuarios/$uid/estado-tracking', data: <String, dynamic>{
+            'estado_disponibilidad': 'offline',
+          });
+        } on DioException catch (e) {
+          if (e.response?.statusCode == 401) {
+            debugPrint('AUTH_EXPIRED: tracking detenido por sesión expirada para usuario $uid');
+          } else {
+            debugPrint('Error marcando usuario offline: $e');
+          }
         } catch (e) {
           debugPrint('Error marcando usuario offline: $e');
         }
@@ -394,24 +435,25 @@ void backgroundTrackingOnStart(ServiceInstance service) async {
         }
       }
 
-      await supabase.from('tracking_gps').upsert(
-        <String, dynamic>{
-          'id_usuario': parsedUserId,
-          'id_logistica': logisticaId,
-          'latitud': position.latitude,
-          'longitud': position.longitude,
-          'velocidad': availabilityNow == 'ocupado' ? speedKmh : 0.0,
-          'bateria': batteryLevel,
-          'updated_at': DateTime.now().toIso8601String(),
-        },
-        onConflict: 'id_usuario',
-      );
+      await api.client.put('/tracking-gps', data: <String, dynamic>{
+        'id_logistica': logisticaId,
+        'latitud': position.latitude,
+        'longitud': position.longitude,
+        'velocidad': availabilityNow == 'ocupado' ? speedKmh : 0.0,
+        'bateria': batteryLevel,
+      });
 
       lastPosition = position;
       lastWriteAt = DateTime.now();
       lastWritePosition = position;
 
       await registerRoutePointIfNeeded(parsedUserId, position);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        debugPrint('AUTH_EXPIRED: tracking detenido por sesión expirada para usuario $userId');
+      } else {
+        debugPrint('Background updateLocation error: $e');
+      }
     } catch (e) {
       debugPrint('Background updateLocation error: $e');
     } finally {

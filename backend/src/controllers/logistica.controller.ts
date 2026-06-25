@@ -292,7 +292,7 @@ export const listarLogisticaPorRepartidor = async (
       INNER JOIN pedidos p ON p.id_pedido = l.id_pedido
       INNER JOIN clientes c ON c.id_cliente = p.id_cliente
       LEFT JOIN entregas e ON e.id_logistica = l.id_logistica
-      WHERE l.id_repartidor = $1 AND l.estado IN ('asignado', 'en_camino')
+      WHERE l.id_repartidor = $1 AND l.estado IN ('asignado', 'en_camino', 'completado', 'cancelado')
       ORDER BY l.id_logistica DESC
       `,
       [idRepartidor]
