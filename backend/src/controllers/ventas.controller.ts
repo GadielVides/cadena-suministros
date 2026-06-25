@@ -216,8 +216,13 @@ export const listarVentas = async (
     const safeLimite = Number.isNaN(limite) || limite < 1 ? 20 : limite;
     const offset = (safePagina - 1) * safeLimite;
 
+    const esVendedor = req.usuario?.id_rol === 2;
+
     const totalResult = await pool.query<{ total: string }>(
-      'SELECT COUNT(*) AS total FROM ventas'
+      esVendedor
+        ? 'SELECT COUNT(*) AS total FROM ventas WHERE id_usuario = $1'
+        : 'SELECT COUNT(*) AS total FROM ventas',
+      esVendedor ? [req.usuario?.id_usuario] : []
     );
     const total = Number.parseInt(totalResult.rows[0]?.total ?? '0', 10);
 
@@ -238,17 +243,30 @@ export const listarVentas = async (
     const tieneIdBodegaVenta = await columnasExisten('ventas', ['id_bodega']);
     const selectClienteAgente = tieneAgenteRetencion ? 'c.agente_retencion' : 'false AS agente_retencion';
 
-    const { rows } = await pool.query<VentaRow>(
+    const sqlQuery = esVendedor
+      ? `
+      SELECT ${seleccionarCamposVenta(tieneDte, tieneIdBodegaVenta)},
+             c.nombre AS cliente_nombre, c.apellido AS cliente_apellido, ${selectClienteAgente}
+      FROM ventas v
+      INNER JOIN clientes c ON c.id_cliente = v.id_cliente
+      WHERE v.id_usuario = $3
+      ORDER BY v.id_venta DESC
+      LIMIT $1 OFFSET $2
       `
+      : `
       SELECT ${seleccionarCamposVenta(tieneDte, tieneIdBodegaVenta)},
              c.nombre AS cliente_nombre, c.apellido AS cliente_apellido, ${selectClienteAgente}
       FROM ventas v
       INNER JOIN clientes c ON c.id_cliente = v.id_cliente
       ORDER BY v.id_venta DESC
       LIMIT $1 OFFSET $2
-      `,
-      [limite, offset]
-    );
+      `;
+
+    const sqlParams = esVendedor
+      ? [safeLimite, offset, req.usuario?.id_usuario]
+      : [safeLimite, offset];
+
+    const { rows } = await pool.query<VentaRow>(sqlQuery, sqlParams);
 
     res.json({ ok: true, data: rows.map(normalizeVentaRow), total, pagina: safePagina, limite: safeLimite });
   } catch {
@@ -284,16 +302,27 @@ export const obtenerVenta = async (
     const tieneIdBodegaVenta = await columnasExisten('ventas', ['id_bodega']);
     const selectClienteAgente = tieneAgenteRetencion ? 'c.agente_retencion' : 'false AS agente_retencion';
 
-    const ventaResult = await pool.query<VentaRow>(
+    const esVendedor = req.usuario?.id_rol === 2;
+
+    const sqlQuery = esVendedor
+      ? `
+      SELECT ${seleccionarCamposVenta(tieneDte, tieneIdBodegaVenta)},
+             c.nombre AS cliente_nombre, c.apellido AS cliente_apellido, ${selectClienteAgente}
+      FROM ventas v
+      INNER JOIN clientes c ON c.id_cliente = v.id_cliente
+      WHERE v.id_venta = $1 AND v.id_usuario = $2
       `
+      : `
       SELECT ${seleccionarCamposVenta(tieneDte, tieneIdBodegaVenta)},
              c.nombre AS cliente_nombre, c.apellido AS cliente_apellido, ${selectClienteAgente}
       FROM ventas v
       INNER JOIN clientes c ON c.id_cliente = v.id_cliente
       WHERE v.id_venta = $1
-      `,
-      [idVenta]
-    );
+      `;
+
+    const sqlParams = esVendedor ? [idVenta, req.usuario?.id_usuario] : [idVenta];
+
+    const ventaResult = await pool.query<VentaRow>(sqlQuery, sqlParams);
 
     if (ventaResult.rows.length === 0) {
       res.status(404).json({ ok: false, mensaje: 'Venta no encontrada' });
@@ -569,7 +598,12 @@ export const crearVenta = async (
       }
 
       const saldoActual = esNotaCredito ? saldoAnterior + cantidadSalida : saldoAnterior - cantidadSalida;
-      const costoUnitario = toNullableNumber(item.costo_unitario) ?? 0;
+
+      const productoResult = await client.query<{ precio_costo: string | number }>(
+        'SELECT precio_costo FROM productos WHERE id_producto = $1',
+        [item.id_producto]
+      );
+      const costoUnitario = toNullableNumber(productoResult.rows[0]?.precio_costo) ?? 0;
       const costoTotal = roundMoney(cantidadSalida * costoUnitario);
 
       const subtotal = esNotaCredito ? roundMoney(-calcularSubtotal(cantidadSalida, item.precio_unitario)) : calcularSubtotal(cantidadSalida, item.precio_unitario);
@@ -587,7 +621,7 @@ export const crearVenta = async (
         VALUES ($1, $2, $3, $4, $5, $6)
       RETURNING id_detalle, id_venta, id_producto, cantidad, precio_unitario, costo_unitario, subtotal
       `,
-        [venta.id_venta, item.id_producto, item.cantidad, item.precio_unitario, item.costo_unitario, subtotal]
+        [venta.id_venta, item.id_producto, item.cantidad, item.precio_unitario, costoUnitario, subtotal]
       );
 
       detalleRows.push(detalleResult.rows[0]);

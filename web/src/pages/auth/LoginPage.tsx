@@ -6,6 +6,7 @@ import { AuroraBg } from '../../components/ui/AuroraBg'
 import { GlassCard } from '../../components/ui/GlassCard'
 import { GlassButton } from '../../components/ui/GlassButton'
 import { useAuth } from '../../hooks/useAuth'
+import { GlassModal } from '../../components/ui/GlassModal'
 
 export function LoginPage() {
   const { login } = useAuth()
@@ -14,13 +15,20 @@ export function LoginPage() {
   const [showPass, setShowPass] = useState(false)
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState('')
+  const [modalOpen, setModalOpen] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
     setLoading(true)
     try {
-      await login(email, password)
+      const user = await login(email, password)
+      if (user?.id_rol === 4) {
+        // Repartidor: show modal and clear credentials
+        setModalOpen(true)
+        setEmail('')
+        setPassword('')
+      }
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { mensaje?: string } } })
         ?.response?.data?.mensaje ?? 'Credenciales incorrectas'
@@ -119,6 +127,13 @@ export function LoginPage() {
           </Link>
         </p>
       </GlassCard>
+      <GlassModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="Acceso restringido"
+      >
+        <p className="text-white">No tienes acceso a la versión web. Por favor, usa la aplicación móvil.</p>
+      </GlassModal>
     </div>
   )
 }

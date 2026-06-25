@@ -187,13 +187,17 @@ export const register = async (req: Request, res: Response): Promise<void> => {
     const passwordHash = await bcrypt.hash(password, 10);
     const rolAsignado = id_rol ?? 2;
 
+    const seqResult = await pool.query<{ nextval: string }>("SELECT nextval('usuarios_id_usuario_seq') AS nextval");
+    const nextId = Number(seqResult.rows[0].nextval);
+    const codigo = `USR-${String(nextId).padStart(5, '0')}`;
+
     const { rows } = await pool.query<UsuarioRow>(
       `
-      INSERT INTO usuarios (nombre, apellido, email, password, id_rol, id_sucursal, id_vehiculo, activo)
-      VALUES ($1, $2, $3, $4, $5, NULL, NULL, true)
+      INSERT INTO usuarios (id_usuario, codigo, nombre, apellido, email, password, id_rol, id_sucursal, id_vehiculo, activo)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, NULL, true)
       RETURNING id_usuario, id_rol, id_sucursal, nombre, apellido, email, password, activo
       `,
-      [nombre, apellido, email, passwordHash, rolAsignado]
+      [nextId, codigo, nombre, apellido, email, passwordHash, rolAsignado]
     );
 
     const usuario = rows[0];

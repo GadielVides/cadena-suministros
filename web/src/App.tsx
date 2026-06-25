@@ -60,7 +60,7 @@ export default function App() {
         <Route path="usuarios"    element={<RoleGuard roles={[1]}><UsuariosPage /></RoleGuard>} />
         <Route path="roles"       element={<RoleGuard roles={[1]}><RolesPage /></RoleGuard>} />
         <Route path="sucursales"  element={<RoleGuard roles={[1]}><SucursalesPage /></RoleGuard>} />
-        <Route path="vehiculos"   element={<RoleGuard roles={[1]}><VehiculosPage /></RoleGuard>} />
+        <Route path="vehiculos"   element={<RoleGuard roles={[1,3]}><VehiculosPage /></RoleGuard>} />
         <Route path="mapa"        element={<RoleGuard roles={[1]}><MapaGPSPage /></RoleGuard>} />
 
         {/* Admin + Vendedor + Bodeguero */}
@@ -68,9 +68,9 @@ export default function App() {
         <Route path="kardex"      element={<RoleGuard roles={[1,2,3]}><KardexPage /></RoleGuard>} />
 
         {/* Admin + Bodeguero */}
-        <Route path="categorias"  element={<RoleGuard roles={[1,3]}><CategoriasPage /></RoleGuard>} />
+        <Route path="categorias"  element={<RoleGuard roles={[1,2,3]}><CategoriasPage /></RoleGuard>} />
         <Route path="bodegas"     element={<RoleGuard roles={[1,3]}><BodegasPage /></RoleGuard>} />
-        <Route path="inventario"  element={<RoleGuard roles={[1,3]}><InventarioPage /></RoleGuard>} />
+        <Route path="inventario"  element={<RoleGuard roles={[1,2,3]}><InventarioPage /></RoleGuard>} />
         <Route path="proveedores" element={<RoleGuard roles={[1,3]}><ProveedoresPage /></RoleGuard>} />
         <Route path="compras"     element={<RoleGuard roles={[1,3]}><ComprasPage /></RoleGuard>} />
         <Route path="compras/nueva" element={<RoleGuard roles={[1,3]}><NuevaCompraSelectorPage /></RoleGuard>} />

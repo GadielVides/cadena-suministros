@@ -1,3 +1,4 @@
+
 import { NavLink, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
@@ -9,6 +10,7 @@ import {
 } from 'lucide-react'
 import { useAuthStore } from '../../store/auth.store'
 import { useUIStore } from '../../store/ui.store'
+import { ROLE_LABELS } from '../../utils/roles'
 
 const ALL_MENU = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
@@ -38,10 +40,12 @@ const MENU_POR_ROL: Record<number, string[]> = {
   1: ['dashboard', 'usuarios', 'roles', 'sucursales', 'vehiculos', 'productos', 'categorias',
       'bodegas', 'inventario', 'kardex', 'proveedores', 'compras', 'clientes', 'ventas',
       'pedidos', 'logistica', 'entregas', 'mapa', 'tracking', 'reclamos', 'configuracion'],
-  2: ['dashboard', 'productos', 'kardex', 'clientes', 'ventas', 'pedidos', 'reclamos'],
-  3: ['dashboard', 'productos', 'categorias', 'bodegas', 'inventario', 'kardex',
-      'proveedores', 'compras', 'logistica'],
+  2: ['productos', 'categorias', 'inventario', 'reclamos', 'kardex', 'ventas'],
+  3: ['vehiculos', 'productos', 'categorias', 'bodegas', 'inventario', 'proveedores', 'compras', 'kardex'],
+  4: ['mapa', 'reclamos'],
 }
+
+
 
 export function Sidebar() {
   const { usuario } = useAuthStore()
@@ -147,7 +151,7 @@ export function Sidebar() {
             {sidebarOpen && (
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="overflow-hidden">
                 <p className="text-white text-xs font-medium truncate max-w-[130px]">{usuario?.nombre ?? 'Usuario'}</p>
-                <p className="text-white/40 text-xs">{['', 'Admin', 'Vendedor', 'Bodeguero'][usuario?.id_rol ?? 0] ?? 'Rol'}</p>
+                <p className="text-white/40 text-xs">{ROLE_LABELS[usuario?.id_rol ?? 0] ?? 'Rol'}</p>
               </motion.div>
             )}
           </AnimatePresence>

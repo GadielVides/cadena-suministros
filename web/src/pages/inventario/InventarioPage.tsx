@@ -1,4 +1,4 @@
-﻿import { useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Pencil, Boxes, Search } from 'lucide-react'
 import { PageTitle } from '../../components/ui/PageTitle'
@@ -139,7 +139,7 @@ export function InventarioPage() {
       </button>
     )},
     { key: 'bodega_nombre', label: 'Bodega', render: (r) => <span className="text-white/70">{r.bodega_nombre}</span> },
-    { key: 'codigo', label: 'CÃ³digo', render: (r) => <span className="font-mono text-[#A29BFE]">{r.codigo ?? `PRD-${String(r.id_producto).padStart(5, '0')}`}</span> },
+    { key: 'codigo', label: 'Código', render: (r) => ( <span className="font-mono text-[#A29BFE]">{r.codigo ?? `PRD-${String(r.id_producto).padStart(5, '0')}`}</span> ) },
     { key: 'cantidad', label: 'Cantidad actual', render: (r) => (
       <span className={`font-semibold ${r.cantidad <= r.stock_minimo ? 'text-red-400' : 'text-white'}`}>{r.cantidad}</span>
     )},

@@ -93,13 +93,17 @@ export const crearUsuario = async (
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
+    const seqResult = await pool.query<{ nextval: string }>("SELECT nextval('usuarios_id_usuario_seq') AS nextval");
+    const nextId = Number(seqResult.rows[0].nextval);
+    const codigo = `USR-${String(nextId).padStart(5, '0')}`;
+
     const { rows } = await pool.query<UsuarioRow>(
       `
-      INSERT INTO usuarios (nombre, email, password, id_rol, id_sucursal, activo)
-      VALUES ($1, $2, $3, $4, $5, true)
+      INSERT INTO usuarios (id_usuario, codigo, nombre, email, password, id_rol, id_sucursal, activo)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, true)
       RETURNING id_usuario, id_rol, id_sucursal, nombre, email, activo
       `,
-      [nombre, email, hashedPassword, id_rol, id_sucursal ?? null]
+      [nextId, codigo, nombre, email, hashedPassword, id_rol, id_sucursal ?? null]
     );
 
     res.status(201).json({ ok: true, data: { ...rows[0], codigo: codigoUsuario(rows[0].id_usuario) } });

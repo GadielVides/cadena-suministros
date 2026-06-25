@@ -154,17 +154,17 @@ const router = Router();
  *         $ref: '#/components/responses/ServerError'
  */
 
-router.get('/', verificarToken, verificarRol(1, 3), listarInventario);
+router.get('/', verificarToken, verificarRol(1, 2, 3), listarInventario);
 router.get(
   '/bodega/:id_bodega',
   verificarToken,
-  verificarRol(1, 3),
+  verificarRol(1, 2, 3),
   listarInventarioPorBodega
 );
 router.get(
   '/producto/:id_producto',
   verificarToken,
-  verificarRol(1, 3),
+  verificarRol(1, 2, 3),
   listarInventarioPorProducto
 );
 router.get(

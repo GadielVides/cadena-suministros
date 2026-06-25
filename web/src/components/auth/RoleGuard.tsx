@@ -11,7 +11,7 @@ export function RoleGuard({ children, roles }: RoleGuardProps) {
   const { usuario } = useAuthStore()
 
   if (!usuario || !roles.includes(usuario.id_rol))
-    return <Navigate to="/dashboard" replace />
+    return <Navigate to="/" replace />
 
   return <>{children}</>
 }

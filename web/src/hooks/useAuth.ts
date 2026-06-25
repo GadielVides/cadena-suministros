@@ -7,14 +7,19 @@ export function useAuth() {
   const navigate = useNavigate()
 
   const login = async (email: string, password: string) => {
-    const { data } = await api.post('/auth/login', { email, password })
-    setAuth({
-      token: data.data.token,
-      refreshToken: data.data.refresh_token,
-      usuario: data.data.usuario,
-    })
+  const { data } = await api.post('/auth/login', { email, password })
+  const usuario = data.data.usuario
+  setAuth({
+    token: data.data.token,
+    refreshToken: data.data.refresh_token,
+    usuario,
+  })
+  // Navigate to dashboard only for roles other than Repartidor (role 4)
+  if (usuario.id_rol !== 4) {
     navigate('/dashboard')
   }
+  return usuario
+}
 
   const logout = async () => {
     try {

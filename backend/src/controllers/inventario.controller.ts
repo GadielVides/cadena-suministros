@@ -123,7 +123,6 @@ export const listarInventarioPorProducto = async (
       INNER JOIN bodegas b ON b.id_bodega = i.id_bodega
       INNER JOIN productos p ON p.id_producto = i.id_producto
       WHERE i.id_producto = $1
-        AND i.cantidad > 0
       ORDER BY b.nombre
       `,
       [idProducto]
