@@ -16,7 +16,8 @@ export default {
         }
       },
       fontFamily: {
-        sans: ['Poppins', 'sans-serif'],
+        titles: ['"Exo 2"', 'sans-serif'], 
+        sans: ['Inter', 'sans-serif'],
       },
       borderRadius: {
         glass: '24px',

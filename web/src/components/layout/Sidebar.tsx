@@ -11,6 +11,8 @@ import {
 import { useAuthStore } from '../../store/auth.store'
 import { useUIStore } from '../../store/ui.store'
 import { ROLE_LABELS } from '../../utils/roles'
+import logoLight from '../../assets/logo-light.png';
+import logoDark from '../../assets/logo-dark.png';
 
 const ALL_MENU = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
@@ -49,7 +51,7 @@ const MENU_POR_ROL: Record<number, string[]> = {
 
 export function Sidebar() {
   const { usuario } = useAuthStore()
-  const { sidebarOpen, toggleSidebar } = useUIStore()
+  const { sidebarOpen, toggleSidebar, theme } = useUIStore()
   const navigate = useNavigate()
 
   const allowed = MENU_POR_ROL[usuario?.id_rol ?? 1] ?? []
@@ -72,17 +74,21 @@ export function Sidebar() {
               className="flex items-center gap-2 cursor-pointer"
               onClick={() => navigate('/dashboard')}
             >
-              <div className="sidebar-brand-avatar w-8 h-8 rounded-xl bg-gradient-to-br from-[#6A11CB] to-[#2575FC] flex items-center justify-center text-white font-bold text-sm">CS</div>
-              <span className="text-white font-semibold text-sm tracking-wide">Cadena</span>
+             <img 
+                src={theme === 'dark' ? logoDark : logoLight}
+                alt="Logo Orbital" 
+                className="w-14 h-14 object-contain" 
+              />
+              <span className="text-white font-semibold text-m tracking-wide font-titles">Orbital Express</span>
             </motion.div>
           </AnimatePresence>
         ) : (
-          <div
-            className="sidebar-brand-avatar w-10 h-10 rounded-xl bg-gradient-to-br from-[#6A11CB] to-[#2575FC] flex items-center justify-center text-white font-bold text-sm cursor-pointer mb-2"
+         <img 
+            src={theme === 'dark' ? logoDark : logoLight}
+            alt="Logo Orbital" 
+            className="w-14 h-14 min-w-[56px] min-h-[56px] shrink-0 object-contain cursor-pointer mb-2 hover:scale-105 transition-transform"
             onClick={() => navigate('/dashboard')}
-          >
-            CS
-          </div>
+          />
         )}
 
         <button
