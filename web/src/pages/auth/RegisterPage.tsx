@@ -15,15 +15,16 @@ type FieldProps = {
   placeholder: string
   value: string
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void
+  onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void
 }
 
-function Field({ id, label, icon: Icon, type = 'text', placeholder, value, onChange }: FieldProps) {
+function Field({ id, label, icon: Icon, type = 'text', placeholder, value, onChange, onKeyDown }: FieldProps) { 
   return (
     <div className="space-y-1.5">
       <label className="text-white/70 text-sm font-medium">{label}</label>
       <div className="relative">
         <Icon size={16} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
-        <input id={id} type={type} value={value} onChange={onChange} placeholder={placeholder} required
+        <input id={id} type={type} value={value} onChange={onChange} onKeyDown={onKeyDown} placeholder={placeholder} required 
           className="w-full input-neumorphic pl-9 pr-4" />
       </div>
     </div>
@@ -40,6 +41,9 @@ export function RegisterPage() {
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }))
 
+  const blockNumbers = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (/[0-9]/.test(e.key)) e.preventDefault()
+  }
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
@@ -78,9 +82,9 @@ export function RegisterPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <Field id="input-nombre" label="Nombre" icon={User}
-              placeholder="Juan" value={form.nombre} onChange={set('nombre')} />
+              placeholder="Juan" value={form.nombre} onChange={set('nombre')} onKeyDown={blockNumbers} />
             <Field id="input-apellido" label="Apellido" icon={User}
-              placeholder="Pérez" value={form.apellido} onChange={set('apellido')} />
+              placeholder="Pérez" value={form.apellido} onChange={set('apellido')} onKeyDown={blockNumbers}/>
           </div>
           <Field id="input-email" label="Correo electrónico" icon={Mail} type="email"
             placeholder="usuario@empresa.com" value={form.email} onChange={set('email')} />

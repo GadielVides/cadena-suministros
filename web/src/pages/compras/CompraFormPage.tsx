@@ -227,6 +227,7 @@ export function CompraFormPage() {
 
   const [form, setForm] = useState<CompraForm>(() => createEmptyForm(initialTipoCompra))
   const [apiError, setApiError] = useState('')
+  const [successMessage, setSuccessMessage] = useState('')
   const [creditTermsOpen, setCreditTermsOpen] = useState(false)
   const [detallePage, setDetallePage] = useState(1)
   const [productoSearch, setProductoSearch] = useState('')
@@ -717,7 +718,8 @@ export function CompraFormPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['compras'] })
       qc.invalidateQueries({ queryKey: ['inventario'] })
-      navigate('/compras')
+      setSuccessMessage(isEditMode ? 'Compra actualizada con éxito' : 'Compra registrada con éxito')
+      setTimeout(() => navigate('/compras'), 2000) // 
     },
     onError: (error: unknown) => {
       setApiError((error as { response?: { data?: { mensaje?: string } } })?.response?.data?.mensaje ?? 'Error al crear compra')
@@ -1350,7 +1352,12 @@ export function CompraFormPage() {
               </p>
             </div>
           )}
-
+          {successMessage && (
+            <p className="rounded-xl border border-green-500/20 bg-green-500/10 px-3 py-2 text-sm text-green-300">
+              ✓ {successMessage}
+            </p>
+          )}
+          
           {apiError && (
             <p className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm text-red-200">
               {apiError}
