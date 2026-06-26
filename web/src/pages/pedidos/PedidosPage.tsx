@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { PackageCheck, Pencil } from 'lucide-react'
+import { PackageCheck, Pencil, Ban } from 'lucide-react'
 import { PageTitle } from '../../components/ui/PageTitle'
 import { DataTable, Column } from '../../components/ui/DataTable'
 import { GlassModal } from '../../components/ui/GlassModal'
@@ -22,12 +22,10 @@ interface Pedido {
   cliente_apellido: string
 }
 
-const ESTADOS = ['pendiente', 'en_camino', 'entregado', 'fallido']
-
 export function PedidosPage() {
   const qc = useQueryClient()
   const [editing, setEditing] = useState<Pedido | null>(null)
-  const [estado, setEstado] = useState('')
+  const [direccion, setDireccion] = useState('')
   const [apiError, setApiError] = useState('')
 
   const { data: pedidos = [], isLoading, error } = useQuery<Pedido[]>({
@@ -38,14 +36,32 @@ export function PedidosPage() {
     },
   })
 
-  const updateEstado = useMutation({
-    mutationFn: ({ id, value }: { id: number; value: string }) => api.put(`/pedidos/${id}/estado`, { estado: value }),
+  const updateAddress = useMutation({
+    mutationFn: ({ id, address }: { id: number; address: string }) =>
+      api.put(`/pedidos/${id}`, { direccion_entrega: address }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['pedidos'] })
       setEditing(null)
       setApiError('')
     },
-    onError: (e: unknown) => setApiError((e as { response?: { data?: { mensaje?: string } } })?.response?.data?.mensaje ?? 'Error al actualizar estado'),
+    onError: (e: unknown) =>
+      setApiError(
+        (e as { response?: { data?: { mensaje?: string } } })?.response?.data?.mensaje ??
+          'Error al actualizar dirección'
+      ),
+  })
+
+  const cancelPedido = useMutation({
+    mutationFn: (id: number) => api.put(`/pedidos/${id}/estado`, { estado: 'cancelado' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['pedidos'] })
+      qc.invalidateQueries({ queryKey: ['logistica'] })
+    },
+    onError: (e: unknown) =>
+      alert(
+        (e as { response?: { data?: { mensaje?: string } } })?.response?.data?.mensaje ??
+          'Error al cancelar pedido'
+      ),
   })
 
   const badge = (value: Pedido['estado']) => (
@@ -77,13 +93,13 @@ export function PedidosPage() {
 
           return (
             <>
-        <p className="line-clamp-2 text-sm text-white/70">
-              {r.lugar_legible ?? (lat !== null && lon !== null ? `${lat.toFixed(6)}, ${lon.toFixed(6)}` : 'Sin coordenadas')}
-        </p>
+              <p className="line-clamp-2 text-sm text-white/70">
+                {r.lugar_legible ?? (lat !== null && lon !== null ? `${lat.toFixed(6)}, ${lon.toFixed(6)}` : 'Sin coordenadas')}
+              </p>
               {lat !== null && lon !== null && (
-          <p className="mt-0.5 text-[11px] text-white/35">
+                <p className="mt-0.5 text-[11px] text-white/35">
                   {lat.toFixed(6)}, {lon.toFixed(6)}
-          </p>
+                </p>
               )}
             </>
           )
@@ -107,24 +123,55 @@ export function PedidosPage() {
         error={error ? 'Error al cargar pedidos' : null}
         keyExtractor={(r) => r.id_pedido}
         actions={(r) => (
-          <button onClick={() => { setEditing(r); setEstado(r.estado); setApiError('') }} className="glass-btn p-1.5 text-[#A29BFE]" title="Cambiar estado">
-            <Pencil size={14} strokeWidth={1.5} />
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                setEditing(r)
+                setDireccion(r.direccion_entrega)
+                setApiError('')
+              }}
+              className="glass-btn p-1.5 text-[#A29BFE]"
+              title="Editar dirección"
+            >
+              <Pencil size={14} strokeWidth={1.5} />
+            </button>
+            {r.estado !== 'cancelado' && r.estado !== 'entregado' && (
+              <button
+                onClick={() => {
+                  if (confirm('¿Desea cancelar este pedido? Se cancelará la logística asociada.')) {
+                    cancelPedido.mutate(r.id_pedido)
+                  }
+                }}
+                className="glass-btn p-1.5 text-red-400 hover:text-red-300"
+                title="Cancelar pedido"
+              >
+                <Ban size={14} strokeWidth={1.5} />
+              </button>
+            )}
+          </div>
         )}
       />
 
-      <GlassModal open={!!editing} onClose={() => setEditing(null)} title="Cambiar estado del pedido">
+      <GlassModal open={!!editing} onClose={() => setEditing(null)} title="Editar dirección del pedido">
         <div className="space-y-4">
           <div>
-            <label className="text-white/70 text-sm font-medium block mb-1.5">Estado *</label>
-            <select value={estado} onChange={(e) => setEstado(e.target.value)} className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
-              {ESTADOS.map((e) => <option key={e} value={e}>{e}</option>)}
-            </select>
+            <label className="text-white/70 text-sm font-medium block mb-1.5">Dirección de Entrega *</label>
+            <input
+              type="text"
+              value={direccion}
+              onChange={(e) => setDireccion(e.target.value)}
+              className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none"
+            />
           </div>
           {apiError && <p className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm text-red-400">{apiError}</p>}
           <div className="flex gap-3">
             <GlassButton variant="glass" className="flex-1" onClick={() => setEditing(null)}>Cancelar</GlassButton>
-            <GlassButton variant="primary" className="flex-1" loading={updateEstado.isPending} onClick={() => editing && updateEstado.mutate({ id: editing.id_pedido, value: estado })}>
+            <GlassButton
+              variant="primary"
+              className="flex-1"
+              loading={updateAddress.isPending}
+              onClick={() => editing && updateAddress.mutate({ id: editing.id_pedido, address: direccion })}
+            >
               Guardar
             </GlassButton>
           </div>

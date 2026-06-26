@@ -46,6 +46,24 @@ class SessionStore {
     _initialized = true;
   }
 
+  Future<void> reload() async {
+    final token = await _storage.read(key: _tokenKey);
+    final refreshToken = await _storage.read(key: _refreshTokenKey);
+    final userRaw = await _storage.read(key: _userKey);
+
+    if (token != null && refreshToken != null && userRaw != null) {
+      _session = LoginSession.fromJson(
+        <String, dynamic>{
+          'token': token,
+          'refresh_token': refreshToken,
+          'usuario': jsonDecode(userRaw) as Map<String, dynamic>,
+        },
+      );
+    } else {
+      _session = null;
+    }
+  }
+
   Future<void> save(LoginSession session) async {
     _session = session;
     await _storage.write(key: _tokenKey, value: session.token);

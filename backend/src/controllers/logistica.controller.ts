@@ -180,7 +180,7 @@ export const crearLogistica = async (
 
     await client.query(
       'UPDATE pedidos SET estado = $1 WHERE id_pedido = $2',
-      ['en_camino', id_pedido]
+      ['pendiente', id_pedido]
     );
 
     const entregaResult = await client.query<{ id_entrega: number }>(
@@ -223,21 +223,25 @@ export const actualizarEstadoLogistica = async (
   req: Request,
   res: Response
 ): Promise<void> => {
+  const idLogistica = parseId(req.params.id);
+  const { estado } = req.body as { estado?: string };
+
+  if (!idLogistica) {
+    res.status(400).json({ ok: false, mensaje: 'Id de logistica invalido' });
+    return;
+  }
+
+  if (!estado) {
+    res.status(400).json({ ok: false, mensaje: 'Estado requerido' });
+    return;
+  }
+
+  const client = await pool.connect();
+
   try {
-    const idLogistica = parseId(req.params.id);
-    const { estado } = req.body as { estado?: string };
+    await client.query('BEGIN');
 
-    if (!idLogistica) {
-      res.status(400).json({ ok: false, mensaje: 'Id de logistica invalido' });
-      return;
-    }
-
-    if (!estado) {
-      res.status(400).json({ ok: false, mensaje: 'Estado requerido' });
-      return;
-    }
-
-    const { rows } = await pool.query<LogisticaRow>(
+    const { rows } = await client.query<LogisticaRow>(
       `
       UPDATE logistica
       SET estado = $1
@@ -248,14 +252,47 @@ export const actualizarEstadoLogistica = async (
     );
 
     if (rows.length === 0) {
+      await client.query('ROLLBACK');
       res.status(404).json({ ok: false, mensaje: 'Logistica no encontrada' });
       return;
     }
 
-    res.json({ ok: true, data: normalizeLogisticaRow(rows[0]) });
+    const logistica = rows[0];
+
+    if (estado === 'cancelado') {
+      await client.query(
+        'UPDATE pedidos SET estado = $1 WHERE id_pedido = $2',
+        ['pendiente', logistica.id_pedido]
+      );
+      await client.query(
+        "UPDATE usuarios SET estado_disponibilidad = 'disponible' WHERE id_usuario = $1",
+        [logistica.id_repartidor]
+      );
+    } else if (estado === 'en_camino') {
+      await client.query(
+        'UPDATE pedidos SET estado = $1 WHERE id_pedido = $2',
+        ['en_camino', logistica.id_pedido]
+      );
+    } else if (estado === 'completado') {
+      await client.query(
+        'UPDATE pedidos SET estado = $1 WHERE id_pedido = $2',
+        ['entregado', logistica.id_pedido]
+      );
+      await client.query(
+        "UPDATE usuarios SET estado_disponibilidad = 'disponible' WHERE id_usuario = $1",
+        [logistica.id_repartidor]
+      );
+    }
+
+    await client.query('COMMIT');
+
+    res.json({ ok: true, data: normalizeLogisticaRow(logistica) });
   } catch (error) {
     console.error('Error al actualizar logistica', error);
+    await client.query('ROLLBACK');
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar logistica' });
+  } finally {
+    client.release();
   }
 };
 
@@ -302,5 +339,85 @@ export const listarLogisticaPorRepartidor = async (
   } catch (error) {
     console.error('Error al listar logistica por repartidor', error);
     res.status(500).json({ ok: false, mensaje: 'Error al listar logistica' });
+  }
+};
+
+export const actualizarLogistica = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  const idLogistica = parseId(req.params.id);
+  const { id_repartidor, id_vehiculo } = req.body as {
+    id_repartidor?: number;
+    id_vehiculo?: number;
+  };
+
+  if (!idLogistica) {
+    res.status(400).json({ ok: false, mensaje: 'Id de logistica invalido' });
+    return;
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    const originalResult = await client.query<LogisticaRow>(
+      'SELECT id_repartidor, id_pedido FROM logistica WHERE id_logistica = $1 FOR UPDATE',
+      [idLogistica]
+    );
+
+    if (originalResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ ok: false, mensaje: 'Logistica no encontrada' });
+      return;
+    }
+
+    const originalLogistica = originalResult.rows[0];
+
+    const updateResult = await client.query<LogisticaRow>(
+      `
+      UPDATE logistica
+      SET id_repartidor = COALESCE($1, id_repartidor),
+          id_vehiculo = COALESCE($2, id_vehiculo),
+          estado = 'asignado'
+      WHERE id_logistica = $3
+      RETURNING id_logistica, id_pedido, id_repartidor, id_admin, id_vehiculo, estado, fecha_creacion
+      `,
+      [
+        id_repartidor !== undefined ? id_repartidor : null,
+        id_vehiculo !== undefined ? id_vehiculo : null,
+        idLogistica
+      ]
+    );
+
+    const updatedLogistica = updateResult.rows[0];
+
+    await client.query(
+      "UPDATE pedidos SET estado = 'pendiente' WHERE id_pedido = $1",
+      [originalLogistica.id_pedido]
+    );
+
+    await client.query(
+      "UPDATE usuarios SET estado_disponibilidad = 'disponible' WHERE id_usuario = $1",
+      [originalLogistica.id_repartidor]
+    );
+
+    if (updatedLogistica.id_repartidor) {
+      await client.query(
+        "UPDATE usuarios SET estado_disponibilidad = 'disponible' WHERE id_usuario = $1",
+        [updatedLogistica.id_repartidor]
+      );
+    }
+
+    await client.query('COMMIT');
+
+    res.json({ ok: true, data: normalizeLogisticaRow(updatedLogistica) });
+  } catch (error) {
+    console.error('Error al actualizar logistica', error);
+    await client.query('ROLLBACK');
+    res.status(500).json({ ok: false, mensaje: 'Error al actualizar logistica' });
+  } finally {
+    client.release();
   }
 };

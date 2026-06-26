@@ -8,6 +8,7 @@ class ApiClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          await SessionStore.instance.reload();
           final token = SessionStore.instance.token;
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
@@ -28,6 +29,7 @@ class ApiClient {
             return;
           }
 
+          await SessionStore.instance.reload();
           final refreshToken = SessionStore.instance.refreshToken;
           if (refreshToken == null || refreshToken.isEmpty) {
             handler.next(error);

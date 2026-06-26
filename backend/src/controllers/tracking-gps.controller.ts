@@ -12,6 +12,7 @@ interface TrackingGpsRow {
   updated_at: Date;
   usuario_nombre?: string;
   usuario_apellido?: string;
+  estado_disponibilidad?: string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -47,6 +48,7 @@ export const actualizarGPS = async (
     return;
   }
 
+  const bateriaInt = bateria !== undefined && bateria !== null ? Math.round(bateria) : null;
   const client = await pool.connect();
 
   try {
@@ -64,11 +66,12 @@ export const actualizarGPS = async (
       WHERE id_usuario = $1
       RETURNING id, id_usuario, id_logistica, latitud, longitud, velocidad, bateria, updated_at
       `,
-      [req.usuario.id_usuario, id_logistica ?? null, latitud, longitud, velocidad ?? null, bateria ?? null]
+      [req.usuario.id_usuario, id_logistica ?? null, latitud, longitud, velocidad ?? null, bateriaInt]
     );
 
     if (updateResult.rows.length > 0) {
       await client.query('COMMIT');
+      console.log(`📡 [API] GPS UPDATE: usuario=${req.usuario.id_usuario} bateria=${bateriaInt} velocidad=${velocidad} logistica=${id_logistica}`);
       res.json({ ok: true, data: updateResult.rows[0] });
       return;
     }
@@ -79,14 +82,15 @@ export const actualizarGPS = async (
       VALUES ($1, $2, $3, $4, $5, $6)
       RETURNING id, id_usuario, id_logistica, latitud, longitud, velocidad, bateria, updated_at
       `,
-      [req.usuario.id_usuario, id_logistica ?? null, latitud, longitud, velocidad ?? null, bateria ?? null]
+      [req.usuario.id_usuario, id_logistica ?? null, latitud, longitud, velocidad ?? null, bateriaInt]
     );
 
     await client.query('COMMIT');
+    console.log(`📡 [API] GPS INSERT: usuario=${req.usuario.id_usuario} bateria=${bateriaInt} velocidad=${velocidad} logistica=${id_logistica}`);
     res.json({ ok: true, data: insertResult.rows[0] });
-  } catch {
+  } catch (error) {
     await client.query('ROLLBACK');
-    console.error('Error al actualizar GPS', {
+    console.error('Error al actualizar GPS:', error, {
       usuario: req.usuario?.id_usuario,
       body: req.body,
     });
@@ -104,13 +108,14 @@ export const listarTrackingGPS = async (
     const { rows } = await pool.query<TrackingGpsRow>(
       `
       SELECT t.id, t.id_usuario, t.id_logistica, t.latitud, t.longitud, t.velocidad, t.bateria, t.updated_at,
-             u.nombre AS usuario_nombre, u.apellido AS usuario_apellido
+             u.nombre AS usuario_nombre, u.apellido AS usuario_apellido, u.estado_disponibilidad
       FROM tracking_gps t
       INNER JOIN usuarios u ON u.id_usuario = t.id_usuario
       ORDER BY t.updated_at DESC
       `
     );
 
+    console.log(`📡 [API] LISTAR GPS: count=${rows.length}`);
     res.json({ ok: true, data: rows });
   } catch (error) {
     console.error('Error al listar tracking GPS', error);
@@ -133,7 +138,7 @@ export const obtenerTrackingGPS = async (
     const { rows } = await pool.query<TrackingGpsRow>(
       `
       SELECT t.id, t.id_usuario, t.id_logistica, t.latitud, t.longitud, t.velocidad, t.bateria, t.updated_at,
-             u.nombre AS usuario_nombre, u.apellido AS usuario_apellido
+             u.nombre AS usuario_nombre, u.apellido AS usuario_apellido, u.estado_disponibilidad
       FROM tracking_gps t
       INNER JOIN usuarios u ON u.id_usuario = t.id_usuario
       WHERE t.id_usuario = $1

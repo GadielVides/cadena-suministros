@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   actualizarEstadoPedido,
+  actualizarPedido,
   listarPedidos,
   obtenerPedido,
 } from '../controllers/pedidos.controller';
@@ -142,5 +143,6 @@ const router = Router();
 router.get('/', verificarToken, verificarRol(1, 2), listarPedidos);
 router.get('/:id', verificarToken, verificarRol(1, 2, 4), obtenerPedido);
 router.put('/:id/estado', verificarToken, verificarRol(1), actualizarEstadoPedido);
+router.put('/:id', verificarToken, verificarRol(1), actualizarPedido);
 
 export default router;

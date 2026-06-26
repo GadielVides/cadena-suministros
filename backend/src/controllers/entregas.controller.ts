@@ -123,15 +123,19 @@ export const iniciarEntrega = async (
   req: Request,
   res: Response
 ): Promise<void> => {
+  const idEntrega = parseId(req.params.id);
+
+  if (!idEntrega) {
+    res.status(400).json({ ok: false, mensaje: 'Id de entrega invalido' });
+    return;
+  }
+
+  const client = await pool.connect();
+
   try {
-    const idEntrega = parseId(req.params.id);
+    await client.query('BEGIN');
 
-    if (!idEntrega) {
-      res.status(400).json({ ok: false, mensaje: 'Id de entrega invalido' });
-      return;
-    }
-
-    const { rows } = await pool.query<EntregaRow>(
+    const entregaResult = await client.query<EntregaRow>(
       `
       UPDATE entregas
       SET fecha_inicio_ruta = NOW()
@@ -142,14 +146,49 @@ export const iniciarEntrega = async (
       [idEntrega]
     );
 
-    if (rows.length === 0) {
+    if (entregaResult.rows.length === 0) {
+      await client.query('ROLLBACK');
       res.status(404).json({ ok: false, mensaje: 'Entrega no encontrada' });
       return;
     }
 
-    res.json({ ok: true, data: normalizeEntregaRow(rows[0]) });
-  } catch {
+    const entrega = entregaResult.rows[0];
+    const idLogistica = entrega.id_logistica;
+
+    const logisticaResult = await client.query<{ id_pedido: number; id_repartidor: number }>(
+      'SELECT id_pedido, id_repartidor FROM logistica WHERE id_logistica = $1',
+      [idLogistica]
+    );
+
+    if (logisticaResult.rows.length > 0) {
+      const idPedido = logisticaResult.rows[0].id_pedido;
+      const idRepartidor = logisticaResult.rows[0].id_repartidor;
+
+      await client.query(
+        'UPDATE pedidos SET estado = $1 WHERE id_pedido = $2',
+        ['en_camino', idPedido]
+      );
+
+      await client.query(
+        "UPDATE usuarios SET estado_disponibilidad = 'ocupado' WHERE id_usuario = $1",
+        [idRepartidor]
+      );
+    }
+
+    await client.query(
+      'UPDATE logistica SET estado = $1 WHERE id_logistica = $2',
+      ['en_camino', idLogistica]
+    );
+
+    await client.query('COMMIT');
+
+    res.json({ ok: true, data: normalizeEntregaRow(entrega) });
+  } catch (error) {
+    console.error('Error al iniciar entrega', error);
+    await client.query('ROLLBACK');
     res.status(500).json({ ok: false, mensaje: 'Error al iniciar entrega' });
+  } finally {
+    client.release();
   }
 };
 
@@ -220,6 +259,11 @@ export const completarEntrega = async (
       'completado',
       idLogistica,
     ]);
+
+    await client.query(
+      "UPDATE usuarios SET estado_disponibilidad = 'disponible' WHERE id_usuario = (SELECT id_repartidor FROM logistica WHERE id_logistica = $1)",
+      [idLogistica]
+    );
 
     await client.query('COMMIT');
 

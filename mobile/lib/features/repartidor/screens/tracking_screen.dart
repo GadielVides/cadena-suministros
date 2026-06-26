@@ -121,7 +121,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
 
     if (_selectedItem is LogisticaModel) {
       final p = _selectedItem as LogisticaModel;
-      title = 'Entrega #${p.idPedido}';
+      title = 'Entrega ${p.pedidoCodigo ?? '#${p.idPedido}'}';
       accentColor = const Color(0xFF6A11CB);
       subtitle = p.estado.toUpperCase();
       detail1 = p.pedidoDireccion ?? 'Sin dirección';

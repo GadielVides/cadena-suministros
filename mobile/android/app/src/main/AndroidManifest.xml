@@ -17,6 +17,11 @@
             android:name="id.flutter.flutter_background_service.BackgroundService"
             android:foregroundServiceType="location"
             tools:node="merge" />
+        <service
+            android:name="com.baseflow.geolocator.GeolocatorService"
+            android:foregroundServiceType="location"
+            android:exported="false"
+            tools:node="merge" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

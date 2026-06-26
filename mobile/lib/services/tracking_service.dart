@@ -101,6 +101,9 @@ class TrackingService {
     int userId, {
     bool forceRefresh = false,
   }) async {
+    if (kDebugMode) {
+      return true;
+    }
     final now = DateTime.now();
 
     if (_isSunday(now)) {
@@ -250,8 +253,15 @@ class TrackingService {
 
     final enabled = row['location_tracking_enabled'] == true;
     final role = (row['id_rol'] as num?)?.toInt() ?? 0;
-    final availability = (row['estado_disponibilidad'] as String?) ?? 'offline';
-    final shouldTrack = enabled && role == 4 && withinWindow && availability != 'offline';
+    
+    final desiredAvailability = await _syncAvailabilityWithSchedule(
+      userId,
+      inWindow: withinWindow,
+    );
+    
+    final shouldTrack = enabled && role == 4 && desiredAvailability != 'offline';
+
+    debugPrint('🔄 [APP] syncTracking: enabled=$enabled, role=$role, desiredAvailability=$desiredAvailability, shouldTrack=$shouldTrack, isTracking=$_isTracking');
 
     if (shouldTrack && !_isTracking) {
       await startTracking();
@@ -458,14 +468,17 @@ class TrackingService {
   }) async {
     try {
       final now = DateTime.now();
+      debugPrint('🔄 [APP] _updateLocation llamada para userId: $userId');
       final withinWindow = await _isWithinTrackingWindow(userId, forceRefresh: true);
       if (!withinWindow) {
+        debugPrint('🕒 [APP] Tracking fuera de horario, deteniendo.');
         await _syncAvailabilityWithSchedule(userId, inWindow: false);
         return false;
       }
 
       final row = await _loadUserRow(userId);
       if (row == null) {
+        debugPrint('⚠️ [APP] Usuario no encontrado para tracking: $userId');
         return false;
       }
 
@@ -478,6 +491,17 @@ class TrackingService {
       final speedKmh = position.speed >= 0 ? position.speed * 3.6 : 0.0;
       final batteryLevel = await _readBatteryLevel();
       final activeLogisticaId = await _resolveActiveLogisticaId(userId);
+
+      debugPrint('🚗 [APP] Velocidad: ${speedKmh.toStringAsFixed(1)} km/h, Batería: $batteryLevel%, Estado: $availability');
+
+      double dynamicDistanceThreshold = 5.0;
+      if (speedKmh > 60.0) {
+        dynamicDistanceThreshold = 50.0;
+      } else if (speedKmh > 30.0) {
+        dynamicDistanceThreshold = 25.0;
+      } else if (speedKmh > 10.0) {
+        dynamicDistanceThreshold = 10.0;
+      }
 
       if (!forceWrite && _lastPosition != null) {
         final distance = Geolocator.distanceBetween(
@@ -501,7 +525,8 @@ class TrackingService {
             distanceSinceWrite >= _minStaleDistanceMeters;
 
         if (isAvailable) {
-          if (distance < _minDistanceMeters) {
+          if (!kDebugMode && distance < _minDistanceMeters) {
+            debugPrint('[APP] Disponible: desplazamiento ${distance.toStringAsFixed(1)}m < ${_minDistanceMeters.toStringAsFixed(0)}m, no se escribe');
             await _captureRoutePointIfNeeded(
               userId: userId,
               position: position,
@@ -511,8 +536,9 @@ class TrackingService {
             return false;
           }
 
-          if (_lastWriteAt != null &&
+          if (!kDebugMode && _lastWriteAt != null &&
               now.difference(_lastWriteAt!) < _minTimeBetweenWritesAvailable) {
+            debugPrint('[APP] Disponible: esperando ventana de writes (${now.difference(_lastWriteAt!).inMinutes} min transcurridos), no se escribe');
             await _captureRoutePointIfNeeded(
               userId: userId,
               position: position,
@@ -521,7 +547,8 @@ class TrackingService {
             );
             return false;
           }
-        } else if (isOccupied && distance < _minDistanceMeters && !stale) {
+        } else if (isOccupied && !kDebugMode && distance < dynamicDistanceThreshold && !stale) {
+          debugPrint('[APP] Ocupado: desplazamiento ${distance.toStringAsFixed(1)}m < ${dynamicDistanceThreshold}m (Speed: ${speedKmh.toStringAsFixed(1)}km/h) y no expiro stale time, no se escribe');
           await _captureRoutePointIfNeeded(
             userId: userId,
             position: position,
@@ -532,6 +559,8 @@ class TrackingService {
         }
       }
 
+      debugPrint('📡 [APP] ESCRIBIENDO UBICACIÓN: lat=${position.latitude}, lon=${position.longitude}, logistica=$activeLogisticaId');
+
       await _api.client.put('/tracking-gps', data: {
         'id_logistica': activeLogisticaId,
         'latitud': position.latitude,
@@ -539,6 +568,8 @@ class TrackingService {
         'velocidad': isOccupied ? speedKmh : 0.0,
         'bateria': batteryLevel,
       });
+
+      debugPrint('✅ [APP] Ubicación escrita exitosamente en API');
 
       _lastPosition = position;
       _lastWritePosition = position;
@@ -559,6 +590,7 @@ class TrackingService {
       );
       return true;
     } catch (e) {
+      debugPrint('❌ [APP] Error actualizando ubicacion: $e');
       _emit('Error actualizando ubicacion: $e', false);
       return false;
     }

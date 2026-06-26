@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   actualizarEstadoLogistica,
+  actualizarLogistica,
   crearLogistica,
   listarLogistica,
   listarLogisticaPorRepartidor,
@@ -154,5 +155,6 @@ router.get('/', verificarToken, verificarRol(1), listarLogistica);
 router.get('/:id', verificarToken, verificarRol(1, 4), obtenerLogistica);
 router.post('/', verificarToken, verificarRol(1), crearLogistica);
 router.put('/:id/estado', verificarToken, verificarRol(1, 4), actualizarEstadoLogistica);
+router.put('/:id', verificarToken, verificarRol(1), actualizarLogistica);
 
 export default router;

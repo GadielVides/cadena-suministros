@@ -190,6 +190,9 @@ void backgroundTrackingOnStart(ServiceInstance service) async {
   }
 
   Future<bool> isWithinTrackingWindow(int userId) async {
+    if (kDebugMode) {
+      return true;
+    }
     final now = DateTime.now();
     if (isSunday(now)) {
       return false;
@@ -370,8 +373,10 @@ void backgroundTrackingOnStart(ServiceInstance service) async {
         return;
       }
 
+      debugPrint('🔄 [BG] updateLocation llamada para userId: $userId');
       final canTrackNow = await isWithinTrackingWindow(parsedUserId);
       if (!canTrackNow) {
+        debugPrint('🕒 [BG] Tracking fuera de horario, deteniendo.');
         await syncAvailabilityWithSchedule(parsedUserId, inWindow: false);
         return;
       }
@@ -379,6 +384,7 @@ void backgroundTrackingOnStart(ServiceInstance service) async {
       final permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
+        debugPrint('🚫 [BG] Sin permiso de ubicación, no se actualiza');
         return;
       }
 
@@ -396,6 +402,17 @@ void backgroundTrackingOnStart(ServiceInstance service) async {
       final speedKmh = position.speed >= 0 ? position.speed * 3.6 : 0.0;
       final batteryLevel = await readBatteryLevel();
       final logisticaId = await resolveActiveLogisticaId(parsedUserId);
+
+      debugPrint('🚗 [BG] Velocidad: ${speedKmh.toStringAsFixed(1)} km/h, Batería: $batteryLevel%, Estado: $availabilityNow');
+
+      double dynamicDistanceThreshold = 5.0;
+      if (speedKmh > 60.0) {
+        dynamicDistanceThreshold = 50.0;
+      } else if (speedKmh > 30.0) {
+        dynamicDistanceThreshold = 25.0;
+      } else if (speedKmh > 10.0) {
+        dynamicDistanceThreshold = 10.0;
+      }
 
       if (lastPosition != null) {
         final distance = Geolocator.distanceBetween(
@@ -419,21 +436,26 @@ void backgroundTrackingOnStart(ServiceInstance service) async {
             distanceSinceWrite >= minStaleDistanceMeters;
 
         if (availabilityNow == 'disponible') {
-          if (distance < minDistanceMetersAvailable) {
+          if (!kDebugMode && distance < minDistanceMetersAvailable) {
+            debugPrint('[BG] Disponible: desplazamiento ${distance.toStringAsFixed(1)}m < ${minDistanceMetersAvailable.toStringAsFixed(0)}m, no se escribe');
             await registerRoutePointIfNeeded(parsedUserId, position);
             return;
           }
 
-          if (lastWriteAt != null &&
+          if (!kDebugMode && lastWriteAt != null &&
               DateTime.now().difference(lastWriteAt!) < minTimeBetweenWritesAvailable) {
+            debugPrint('[BG] Disponible: esperando ventana de writes (${DateTime.now().difference(lastWriteAt!).inMinutes} min transcurridos), no se escribe');
             await registerRoutePointIfNeeded(parsedUserId, position);
             return;
           }
-        } else if (availabilityNow == 'ocupado' && distance < minDistanceMeters && !stale) {
+        } else if (availabilityNow == 'ocupado' && !kDebugMode && distance < dynamicDistanceThreshold && !stale) {
+          debugPrint('[BG] Ocupado: desplazamiento ${distance.toStringAsFixed(1)}m < ${dynamicDistanceThreshold}m (Speed: ${speedKmh.toStringAsFixed(1)}km/h) y no expiro stale time, no se escribe');
           await registerRoutePointIfNeeded(parsedUserId, position);
           return;
         }
       }
+
+      debugPrint('📡 [BG] ESCRIBIENDO UBICACIÓN: lat=${position.latitude}, lon=${position.longitude}, logistica=$logisticaId');
 
       await api.client.put('/tracking-gps', data: <String, dynamic>{
         'id_logistica': logisticaId,
@@ -443,6 +465,8 @@ void backgroundTrackingOnStart(ServiceInstance service) async {
         'bateria': batteryLevel,
       });
 
+      debugPrint('✅ [BG] Ubicación escrita exitosamente en API');
+
       lastPosition = position;
       lastWriteAt = DateTime.now();
       lastWritePosition = position;
@@ -451,11 +475,12 @@ void backgroundTrackingOnStart(ServiceInstance service) async {
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {
         debugPrint('AUTH_EXPIRED: tracking detenido por sesión expirada para usuario $userId');
+        await stopTimer(markOffline: false);
       } else {
-        debugPrint('Background updateLocation error: $e');
+        debugPrint('❌ [BG] Background updateLocation error: $e');
       }
     } catch (e) {
-      debugPrint('Background updateLocation error: $e');
+      debugPrint('❌ [BG] Background updateLocation error: $e');
     } finally {
       isUpdatingLocation = false;
     }

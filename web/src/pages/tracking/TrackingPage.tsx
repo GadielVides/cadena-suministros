@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Plus, Activity, Search } from 'lucide-react'
+import { Plus, Activity } from 'lucide-react'
 import { PageTitle } from '../../components/ui/PageTitle'
 import { DataTable, Column } from '../../components/ui/DataTable'
 import { GlassButton } from '../../components/ui/GlassButton'
@@ -16,12 +16,31 @@ interface Track {
   created_at: string
 }
 
+interface Pedido {
+  id_pedido: number
+  codigo?: string
+  cliente_nombre: string
+  cliente_apellido: string
+}
+
 export function TrackingPage() {
-  const [pedidoId, setPedidoId] = useState('')
   const [currentPedidoId, setCurrentPedidoId] = useState('')
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState({ id_pedido: '', estado: '', descripcion: '' })
   const [apiError, setApiError] = useState('')
+  
+  const [searchFilter, setSearchFilter] = useState('')
+  const [showFilterDropdown, setShowFilterDropdown] = useState(false)
+  const [searchForm, setSearchForm] = useState('')
+  const [showFormDropdown, setShowFormDropdown] = useState(false)
+
+  const { data: pedidos = [] } = useQuery<Pedido[]>({
+    queryKey: ['pedidos'],
+    queryFn: async () => {
+      const { data } = await api.get('/pedidos')
+      return data.data ?? []
+    },
+  })
 
   const { data: tracks = [], isLoading, error, refetch } = useQuery<Track[]>({
     queryKey: ['tracking-pedido', currentPedidoId],
@@ -34,9 +53,20 @@ export function TrackingPage() {
 
   const create = useMutation({
     mutationFn: () => api.post('/tracking', { id_pedido: Number(form.id_pedido), estado: form.estado, descripcion: form.descripcion || null }),
-    onSuccess: () => { setOpen(false); setForm({ id_pedido: '', estado: '', descripcion: '' }); setApiError(''); if (currentPedidoId) refetch() },
+    onSuccess: () => { 
+      setOpen(false)
+      setForm({ id_pedido: '', estado: '', descripcion: '' })
+      setSearchForm('')
+      setApiError('')
+      if (currentPedidoId) refetch() 
+    },
     onError: (e: unknown) => setApiError((e as { response?: { data?: { mensaje?: string } } })?.response?.data?.mensaje ?? 'Error al crear tracking'),
   })
+
+  const filteredPedidosSearch = pedidos.filter((p: Pedido) =>
+    (p.codigo ?? `PED-${p.id_pedido}`).toLowerCase().includes(searchFilter.toLowerCase()) ||
+    `${p.cliente_nombre} ${p.cliente_apellido}`.toLowerCase().includes(searchFilter.toLowerCase())
+  )
 
   const columns: Column<Track>[] = [
     { key: 'id_tracking', label: 'ID', className: 'w-16 text-white/40' },
@@ -62,14 +92,45 @@ export function TrackingPage() {
         </GlassButton>
       </div>
 
-      <div className="glass-card !p-4 mb-4 flex items-end gap-3">
-        <div className="flex-1">
+      <div className="glass-card !p-4 mb-4 flex items-end gap-3 relative">
+        <div className="flex-1 relative">
           <label className="text-white/70 text-sm font-medium block mb-1.5">Filtrar por pedido</label>
-          <input value={pedidoId} onChange={(e) => setPedidoId(e.target.value)} placeholder="Ingresa el numero interno" className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none" />
+          <input
+            value={searchFilter}
+            onChange={(e) => {
+              setSearchFilter(e.target.value)
+              if (!e.target.value) setCurrentPedidoId('')
+              setShowFilterDropdown(true)
+            }}
+            onFocus={() => setShowFilterDropdown(true)}
+            onBlur={() => setTimeout(() => setShowFilterDropdown(false), 200)}
+            placeholder="Buscar por código o cliente..."
+            className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none"
+          />
+          {showFilterDropdown && (
+            <div className="absolute z-50 w-full mt-1 bg-[#1A1A3A]/95 border border-white/10 rounded-xl max-h-60 overflow-y-auto shadow-2xl backdrop-blur-xl">
+              {filteredPedidosSearch.length > 0 ? (
+                filteredPedidosSearch.map((p) => (
+                  <button
+                    key={p.id_pedido}
+                    type="button"
+                    onClick={() => {
+                      setSearchFilter(p.codigo ?? `PED-${p.id_pedido}`)
+                      setCurrentPedidoId(String(p.id_pedido))
+                      setShowFilterDropdown(false)
+                    }}
+                    className="w-full text-left px-4 py-2.5 text-sm text-white/80 hover:bg-white/10 transition-colors border-b border-white/5 last:border-0"
+                  >
+                    <span className="font-semibold text-[#A29BFE]">{p.codigo ?? `PED-${p.id_pedido}`}</span>
+                    <span className="ml-2 text-white/60 text-xs">— {p.cliente_nombre} {p.cliente_apellido}</span>
+                  </button>
+                ))
+              ) : (
+                <div className="px-4 py-3 text-xs text-white/40">Sin resultados</div>
+              )}
+            </div>
+          )}
         </div>
-        <GlassButton variant="glass" onClick={() => setCurrentPedidoId(pedidoId)}>
-          <Search size={14} strokeWidth={1.5} /> Buscar
-        </GlassButton>
       </div>
 
       <DataTable
@@ -80,15 +141,65 @@ export function TrackingPage() {
         keyExtractor={(r) => r.id_tracking}
       />
 
-      <GlassModal open={open} onClose={() => setOpen(false)} title="Nuevo tracking">
+      <GlassModal open={open} onClose={() => { setOpen(false); setSearchForm(''); setForm(f => ({ ...f, id_pedido: '' })) }} title="Nuevo tracking">
         <form onSubmit={(e) => { e.preventDefault(); create.mutate() }} className="space-y-4">
-          <div>
+          <div className="relative">
             <label className="text-white/70 text-sm font-medium block mb-1.5">Pedido *</label>
-            <input type="number" min="1" value={form.id_pedido} onChange={(e) => setForm((f) => ({ ...f, id_pedido: e.target.value }))} required className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none" />
+            <input
+              value={searchForm}
+              onChange={(e) => {
+                setSearchForm(e.target.value)
+                setForm(f => ({ ...f, id_pedido: '' }))
+                setShowFormDropdown(true)
+              }}
+              onFocus={() => setShowFormDropdown(true)}
+              onBlur={() => setTimeout(() => setShowFormDropdown(false), 200)}
+              placeholder="Buscar por código o cliente..."
+              required
+              className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none"
+            />
+            {showFormDropdown && (
+              <div className="absolute z-50 w-full mt-1 bg-[#1A1A3A]/95 border border-white/10 rounded-xl max-h-40 overflow-y-auto shadow-2xl backdrop-blur-xl">
+                {pedidos
+                  .filter(p =>
+                    (p.codigo ?? `PED-${p.id_pedido}`).toLowerCase().includes(searchForm.toLowerCase()) ||
+                    `${p.cliente_nombre} ${p.cliente_apellido}`.toLowerCase().includes(searchForm.toLowerCase())
+                  )
+                  .map((p) => (
+                    <button
+                      key={p.id_pedido}
+                      type="button"
+                      onClick={() => {
+                        setSearchForm(p.codigo ?? `PED-${p.id_pedido}`)
+                        setForm(f => ({ ...f, id_pedido: String(p.id_pedido) }))
+                        setShowFormDropdown(false)
+                      }}
+                      className="w-full text-left px-4 py-2.5 text-sm text-white/80 hover:bg-white/10 transition-colors border-b border-white/5 last:border-0"
+                    >
+                      <span className="font-semibold text-[#A29BFE]">{p.codigo ?? `PED-${p.id_pedido}`}</span>
+                      <span className="ml-2 text-white/60 text-xs">— {p.cliente_nombre} {p.cliente_apellido}</span>
+                    </button>
+                  ))
+                }
+              </div>
+            )}
           </div>
           <div>
             <label className="text-white/70 text-sm font-medium block mb-1.5">Estado *</label>
-            <input value={form.estado} onChange={(e) => setForm((f) => ({ ...f, estado: e.target.value }))} required className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none" />
+            <select
+              value={form.estado}
+              onChange={(e) => setForm((f) => ({ ...f, estado: e.target.value }))}
+              required
+              className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none bg-[#1A1A3A]"
+            >
+              <option value="" className="text-white/50">Seleccionar estado...</option>
+              <option value="pendiente">Pendiente</option>
+              <option value="asignado">Asignado</option>
+              <option value="en_camino">En camino / En ruta</option>
+              <option value="entregado">Entregado</option>
+              <option value="fallido">Fallido</option>
+              <option value="cancelado">Cancelado</option>
+            </select>
           </div>
           <div>
             <label className="text-white/70 text-sm font-medium block mb-1.5">Descripcion</label>
@@ -96,8 +207,8 @@ export function TrackingPage() {
           </div>
           {apiError && <p className="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">{apiError}</p>}
           <div className="flex gap-3">
-            <GlassButton type="button" variant="glass" className="flex-1" onClick={() => setOpen(false)}>Cancelar</GlassButton>
-            <GlassButton type="submit" variant="primary" className="flex-1" loading={create.isPending}>Crear</GlassButton>
+            <GlassButton type="button" variant="glass" className="flex-1" onClick={() => { setOpen(false); setSearchForm(''); setForm(f => ({ ...f, id_pedido: '' })) }}>Cancelar</GlassButton>
+            <GlassButton type="submit" variant="primary" className="flex-1" loading={create.isPending} disabled={!form.id_pedido}>Crear</GlassButton>
           </div>
         </form>
       </GlassModal>

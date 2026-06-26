@@ -147,21 +147,25 @@ export const actualizarEstadoPedido = async (
   req: Request,
   res: Response
 ): Promise<void> => {
+  const idPedido = parseId(req.params.id);
+  const { estado } = req.body as { estado?: string };
+
+  if (!idPedido) {
+    res.status(400).json({ ok: false, mensaje: 'Id de pedido invalido' });
+    return;
+  }
+
+  if (!estado) {
+    res.status(400).json({ ok: false, mensaje: 'Estado requerido' });
+    return;
+  }
+
+  const client = await pool.connect();
+
   try {
-    const idPedido = parseId(req.params.id);
-    const { estado } = req.body as { estado?: string };
+    await client.query('BEGIN');
 
-    if (!idPedido) {
-      res.status(400).json({ ok: false, mensaje: 'Id de pedido invalido' });
-      return;
-    }
-
-    if (!estado) {
-      res.status(400).json({ ok: false, mensaje: 'Estado requerido' });
-      return;
-    }
-
-    const { rows } = await pool.query<PedidoRow>(
+    const pedidoResult = await client.query<PedidoRow>(
       `
       UPDATE pedidos
       SET estado = $1
@@ -170,6 +174,99 @@ export const actualizarEstadoPedido = async (
       `,
       [estado, idPedido]
     );
+
+    if (pedidoResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ ok: false, mensaje: 'Pedido no encontrado' });
+      return;
+    }
+
+    if (estado === 'cancelado' || estado === 'fallido') {
+      const logisticaResult = await client.query<{ id_logistica: number; id_repartidor: number }>(
+        "SELECT id_logistica, id_repartidor FROM logistica WHERE id_pedido = $1 AND estado != 'cancelado'",
+        [idPedido]
+      );
+
+      for (const row of logisticaResult.rows) {
+        await client.query(
+          "UPDATE logistica SET estado = 'cancelado' WHERE id_logistica = $1",
+          [row.id_logistica]
+        );
+        await client.query(
+          "UPDATE usuarios SET estado_disponibilidad = 'disponible' WHERE id_usuario = $1",
+          [row.id_repartidor]
+        );
+      }
+    }
+
+    await client.query('COMMIT');
+
+    res.json({
+      ok: true,
+      data: normalizePedidoRow(pedidoResult.rows[0]),
+    });
+  } catch (error) {
+    console.error('Error al actualizar estado del pedido', error);
+    await client.query('ROLLBACK');
+    res.status(500).json({ ok: false, mensaje: 'Error al actualizar pedido' });
+  } finally {
+    client.release();
+  }
+};
+
+export const actualizarPedido = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  const idPedido = parseId(req.params.id);
+  const { direccion_entrega, latitud, longitud, lugar_legible } = req.body as {
+    direccion_entrega?: string;
+    latitud?: number | null;
+    longitud?: number | null;
+    lugar_legible?: string | null;
+  };
+
+  if (!idPedido) {
+    res.status(400).json({ ok: false, mensaje: 'Id de pedido invalido' });
+    return;
+  }
+
+  try {
+    const updates: string[] = [];
+    const values: any[] = [];
+    let paramIndex = 1;
+
+    if (direccion_entrega !== undefined) {
+      updates.push(`direccion_entrega = $${paramIndex++}`);
+      values.push(direccion_entrega);
+    }
+    if (latitud !== undefined) {
+      updates.push(`latitud = $${paramIndex++}`);
+      values.push(latitud);
+    }
+    if (longitud !== undefined) {
+      updates.push(`longitud = $${paramIndex++}`);
+      values.push(longitud);
+    }
+    if (lugar_legible !== undefined) {
+      updates.push(`lugar_legible = $${paramIndex++}`);
+      values.push(lugar_legible);
+    }
+
+    if (updates.length === 0) {
+      res.status(400).json({ ok: false, mensaje: 'Nada que actualizar' });
+      return;
+    }
+
+    values.push(idPedido);
+    const query = `
+      UPDATE pedidos
+      SET ${updates.join(', ')}
+      WHERE id_pedido = $${paramIndex}
+      RETURNING id_pedido, id_venta, id_cliente, direccion_entrega, latitud, longitud, lugar_legible, fecha_estimada, estado
+    `;
+
+    const { rows } = await pool.query<PedidoRow>(query, values);
 
     if (rows.length === 0) {
       res.status(404).json({ ok: false, mensaje: 'Pedido no encontrado' });
@@ -180,7 +277,8 @@ export const actualizarEstadoPedido = async (
       ok: true,
       data: normalizePedidoRow(rows[0]),
     });
-  } catch {
+  } catch (error) {
+    console.error('Error al actualizar pedido', error);
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar pedido' });
   }
 };

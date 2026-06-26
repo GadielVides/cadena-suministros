@@ -103,7 +103,7 @@ export function DashboardPage() {
   const clientesTotal = (clientesQ.data ?? []).length
   const stockBajoTotal = (stockBajoQ.data ?? []).length
   const enReparto = useMemo(
-    () => (logisticaQ.data ?? []).filter((l) => l.estado === 'en_camino' || l.estado === 'en_ruta').length,
+    () => (logisticaQ.data ?? []).filter((l) => l.estado === 'en_camino').length,
     [logisticaQ.data],
   )
 
