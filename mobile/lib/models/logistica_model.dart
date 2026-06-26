@@ -10,6 +10,11 @@ class LogisticaModel {
   final String? vehiculoPlaca;
   final String? pedidoDireccion;
   final String? pedidoEstado;
+  final double? pedidoLatitud;
+  final double? pedidoLongitud;
+  final String? pedidoLugarLegible;
+  final String? clienteNombre;
+  final String? clienteApellido;
 
   const LogisticaModel({
     required this.idLogistica,
@@ -23,6 +28,11 @@ class LogisticaModel {
     this.vehiculoPlaca,
     this.pedidoDireccion,
     this.pedidoEstado,
+    this.pedidoLatitud,
+    this.pedidoLongitud,
+    this.pedidoLugarLegible,
+    this.clienteNombre,
+    this.clienteApellido,
   });
 
   factory LogisticaModel.fromJson(Map<String, dynamic> json) {
@@ -40,6 +50,11 @@ class LogisticaModel {
       vehiculoPlaca: json['vehiculo_placa'] as String?,
       pedidoDireccion: json['pedido_direccion'] as String?,
       pedidoEstado: json['pedido_estado'] as String?,
+      pedidoLatitud: json['pedido_latitud'] != null ? double.tryParse(json['pedido_latitud'].toString()) : null,
+      pedidoLongitud: json['pedido_longitud'] != null ? double.tryParse(json['pedido_longitud'].toString()) : null,
+      pedidoLugarLegible: json['pedido_lugar_legible'] as String?,
+      clienteNombre: json['cliente_nombre'] as String?,
+      clienteApellido: json['cliente_apellido'] as String?,
     );
   }
 }

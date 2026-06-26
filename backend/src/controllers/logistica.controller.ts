@@ -281,8 +281,8 @@ export const listarLogisticaPorRepartidor = async (
              p.direccion_entrega AS pedido_direccion,
              p.estado AS pedido_estado,
              p.codigo AS pedido_codigo,
-             p.latitud AS pedido_latitud,
-             p.longitud AS pedido_longitud,
+             COALESCE(p.latitud, c.latitud) AS pedido_latitud,
+             COALESCE(p.longitud, c.longitud) AS pedido_longitud,
              p.lugar_legible AS pedido_lugar_legible,
              c.nombre AS cliente_nombre,
              c.apellido AS cliente_apellido

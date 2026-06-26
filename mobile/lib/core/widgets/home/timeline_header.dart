@@ -4,9 +4,9 @@ import '../../utils/neumorphic_helper.dart';
 
 class TimelineHeader extends StatelessWidget {
   const TimelineHeader({
-    super.key,
     required this.title,
     required this.countLabel,
+    super.key,
   });
 
   final String title;

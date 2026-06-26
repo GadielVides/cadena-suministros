@@ -47,7 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       children: [
                         Row(
                           children: [
-                            AuroraInsetIcon(
+                            const AuroraInsetIcon(
                               icon: Icons.delivery_dining_rounded,
                               size: 56,
                             ),

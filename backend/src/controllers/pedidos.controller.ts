@@ -20,6 +20,8 @@ interface PedidoRow {
   venta_total?: number;
   venta_estado?: string;
   codigo?: string;
+  repartidor_nombre?: string;
+  repartidor_apellido?: string;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -52,8 +54,8 @@ export const listarPedidos = async (
         p.id_venta,
         p.id_cliente,
         p.direccion_entrega,
-        p.latitud,
-        p.longitud,
+        COALESCE(p.latitud, c.latitud) AS latitud,
+        COALESCE(p.longitud, c.longitud) AS longitud,
         p.lugar_legible,
         p.fecha_estimada,
         p.estado,
@@ -62,10 +64,19 @@ export const listarPedidos = async (
         c.nombre AS cliente_nombre,
         c.apellido AS cliente_apellido,
         v.total AS venta_total,
-        v.estado AS venta_estado
+        v.estado AS venta_estado,
+        rep.nombre AS repartidor_nombre,
+        rep.apellido AS repartidor_apellido
       FROM pedidos p
       INNER JOIN clientes c ON c.id_cliente = p.id_cliente
       INNER JOIN ventas v ON v.id_venta = p.id_venta
+      LEFT JOIN (
+        SELECT DISTINCT ON (id_pedido) id_pedido, id_repartidor
+        FROM logistica
+        WHERE estado != 'cancelado'
+        ORDER BY id_pedido, id_logistica DESC
+      ) l ON l.id_pedido = p.id_pedido
+      LEFT JOIN usuarios rep ON rep.id_usuario = l.id_repartidor
       ORDER BY p.id_pedido DESC
       `
     );
@@ -74,7 +85,8 @@ export const listarPedidos = async (
       ok: true,
       data: rows.map(normalizePedidoRow),
     });
-  } catch {
+  } catch (error) {
+    console.error('Error al listar pedidos:', error);
     res.status(500).json({ ok: false, mensaje: 'Error al listar pedidos' });
   }
 };
@@ -98,8 +110,8 @@ export const obtenerPedido = async (
         p.id_venta,
         p.id_cliente,
         p.direccion_entrega,
-        p.latitud,
-        p.longitud,
+        COALESCE(p.latitud, c.latitud) AS latitud,
+        COALESCE(p.longitud, c.longitud) AS longitud,
         p.lugar_legible,
         p.fecha_estimada,
         p.estado,

@@ -605,7 +605,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
   Widget _buildNavItemExact(IconData icon, String label, int index) {
     final isSelected = _selectedIndex == index;
-    final accentColor = AuroraPalette.accentEnd;
+    const accentColor = AuroraPalette.accentEnd;
     final unselectedColor = Theme.of(context).brightness == Brightness.dark
         ? Colors.white.withValues(alpha: 0.45)
         : AuroraPalette.darkBase.withValues(alpha: 0.45);
@@ -631,7 +631,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               const SizedBox(height: 2),
               Text(
                 label,
-                style: baseLabelStyle?.copyWith(
+                style: baseLabelStyle.copyWith(
                   color: isSelected ? accentColor : unselectedColor,
                   fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                 ),
