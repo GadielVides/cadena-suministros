@@ -12,8 +12,8 @@ import '../../../services/viajes_service.dart';
 
 class ViajesTab extends StatefulWidget {
   const ViajesTab({
-    super.key,
     required this.currentUserId,
+    super.key,
   });
 
   final int currentUserId;
@@ -649,7 +649,7 @@ class _CompactMetricCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return GlassCard(
       inset: true,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       radius: 18,
       child: Row(
         children: [
@@ -855,12 +855,12 @@ class _ViajesEmptyState extends StatelessWidget {
 
 class _ViajesDeliveryCard extends StatefulWidget {
   const _ViajesDeliveryCard({
-    super.key,
     required this.delivery,
     required this.isHighlighted,
     required this.statusLabel,
     required this.statusColor,
     required this.onStartRoute,
+    super.key,
   });
 
   final LogisticaModel delivery;
@@ -1029,12 +1029,12 @@ class _ViajesDeliveryCardState extends State<_ViajesDeliveryCard> {
 
 class _ViajesDeliveryGridCard extends StatefulWidget {
   const _ViajesDeliveryGridCard({
-    super.key,
     required this.delivery,
     required this.isHighlighted,
     required this.statusLabel,
     required this.statusColor,
     required this.onStartRoute,
+    super.key,
   });
 
   final LogisticaModel delivery;

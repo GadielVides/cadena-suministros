@@ -29,6 +29,9 @@ interface PedidoDestino {
   lugar_legible: string | null
   cliente_nombre: string
   cliente_apellido: string
+  estado: string
+  repartidor_nombre?: string
+  repartidor_apellido?: string
 }
 
 interface ClienteMapa {
@@ -41,6 +44,18 @@ interface ClienteMapa {
   latitud: number | null
   longitud: number | null
 }
+
+const formatEstado = (estado: string) => {
+  switch (estado) {
+    case 'pendiente':
+      return 'Pendiente'
+    case 'en_camino':
+      return 'En camino'
+    default:
+      return estado.charAt(0).toUpperCase() + estado.slice(1)
+  }
+}
+
 
 const trackingIcon = L.divIcon({
   className: '',
@@ -85,6 +100,7 @@ export function MapaGPSPage() {
       const { data } = await api.get('/pedidos')
       return data.data ?? []
     },
+    refetchInterval: 10000,
   })
 
   const { data: clientes = [] } = useQuery<ClienteMapa[]>({
@@ -97,7 +113,14 @@ export function MapaGPSPage() {
   })
 
   const destinos = useMemo(
-    () => pedidos.filter((p) => toNullableNumber(p.latitud) !== null && toNullableNumber(p.longitud) !== null),
+    () =>
+      pedidos.filter(
+        (p) =>
+          toNullableNumber(p.latitud) !== null &&
+          toNullableNumber(p.longitud) !== null &&
+          p.estado !== 'entregado' &&
+          p.estado !== 'fallido',
+      ),
     [pedidos],
   )
 
@@ -244,21 +267,38 @@ export function MapaGPSPage() {
                 key={`pedido-${pedido.id_pedido}`}
                 position={[lat, lon]}
                 icon={deliveryIcon}
+                zIndexOffset={500}
                 eventHandlers={{ click: () => { void handleDeliveryClick(pedido) } }}
               >
-                <Popup>
-                  <div className="space-y-1 text-sm">
-                    <p className="font-semibold text-white">
-                      Entrega {pedido.codigo ?? 'sin codigo'}
-                    </p>
+                <Popup className="custom-popup">
+                  <div className="space-y-1 text-sm min-w-[200px] min-h-[50px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-semibold text-white">
+                        Entrega {pedido.codigo ?? 'sin codigo'}
+                      </p>
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                        pedido.estado === 'pendiente' ? 'bg-yellow-500/20 text-yellow-300' :
+                        pedido.estado === 'en_camino' ? 'bg-blue-500/20 text-blue-300' :
+                        'bg-purple-500/20 text-purple-300'
+                      }`}>
+                        {formatEstado(pedido.estado)}
+                      </span>
+                    </div>
                     <p className="text-white/70">
-                      {deliveryAddressById[pedido.id_pedido] ?? (loadingDeliveryId === pedido.id_pedido ? 'Obteniendo direcciÃ³n...' : pedido.lugar_legible ?? pedido.direccion_entrega)}
+                      {deliveryAddressById[pedido.id_pedido] ?? (loadingDeliveryId === pedido.id_pedido ? 'Obteniendo dirección...' : pedido.lugar_legible ?? pedido.direccion_entrega)}
                     </p>
                     <p className="text-xs text-white/40">
-                      {pedido.cliente_nombre} {pedido.cliente_apellido}
+                      Cliente: {pedido.cliente_nombre} {pedido.cliente_apellido}
                     </p>
+                    {pedido.repartidor_nombre ? (
+                      <p className="text-xs text-aurora-lavender font-medium">
+                        Repartidor: {pedido.repartidor_nombre} {pedido.repartidor_apellido}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-white/30 italic">Sin repartidor asignado</p>
+                    )}
                     <p className="text-xs text-white/40">
-                      Lat: {lat.toFixed(5)} Â· Lng: {lon.toFixed(5)}
+                      Lat: {lat.toFixed(5)} · Lng: {lon.toFixed(5)}
                     </p>
                   </div>
                 </Popup>
@@ -280,6 +320,7 @@ export function MapaGPSPage() {
                   key={`tracking-${p.id}`}
                   position={[lat, lon]}
                   icon={trackingIcon}
+                  zIndexOffset={1000}
                   eventHandlers={{ click: () => { void handleTrackingClick(p) } }}
                 >
                   <Popup>

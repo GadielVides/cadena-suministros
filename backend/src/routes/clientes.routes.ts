@@ -143,7 +143,7 @@ const router = Router();
  *         $ref: '#/components/responses/ServerError'
  */
 
-router.get('/', verificarToken, verificarRol(1, 2), listarClientes);
+router.get('/', verificarToken, verificarRol(1, 2, 4), listarClientes);
 router.get('/:id', verificarToken, verificarRol(1, 2), obtenerCliente);
 router.post('/', verificarToken, verificarRol(1, 2), crearCliente);
 router.put('/:id', verificarToken, verificarRol(1, 2), actualizarCliente);

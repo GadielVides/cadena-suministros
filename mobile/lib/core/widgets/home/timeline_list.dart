@@ -5,9 +5,9 @@ import 'timeline_item.dart';
 
 class TimelineList extends StatelessWidget {
   const TimelineList({
-    super.key,
     required this.entregas,
     required this.isLoading,
+    super.key,
   });
 
   final List<LogisticaModel> entregas;

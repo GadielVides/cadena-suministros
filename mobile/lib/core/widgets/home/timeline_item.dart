@@ -6,9 +6,9 @@ import '../aurora/aurora_components.dart';
 
 class TimelineItem extends StatefulWidget {
   const TimelineItem({
-    super.key,
     required this.entrega,
     required this.isLast,
+    super.key,
   });
 
   final LogisticaModel entrega;
