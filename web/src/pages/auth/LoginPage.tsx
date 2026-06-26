@@ -7,15 +7,19 @@ import { GlassCard } from '../../components/ui/GlassCard'
 import { GlassButton } from '../../components/ui/GlassButton'
 import { useAuth } from '../../hooks/useAuth'
 import { GlassModal } from '../../components/ui/GlassModal'
+import logoLight from '../../assets/logo-light.png';
+import logoDark from '../../assets/logo-dark.png';
+import { useUIStore } from '../../store/ui.store'
 
 export function LoginPage() {
   const { login } = useAuth()
-  const [email, setEmail]       = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
-  const [loading, setLoading]   = useState(false)
-  const [error, setError]       = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
+  const { theme } = useUIStore()
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -50,11 +54,13 @@ export function LoginPage() {
           transition={{ delay: 0.2, duration: 0.4 }}
           className="flex flex-col items-center mb-8"
         >
-          <div className="icon-inset w-14 h-14 text-white font-bold text-xl mb-3">
-            CS
-          </div>
-          <h1 className="text-2xl font-semibold text-white">Bienvenido</h1>
-          <p className="text-white/50 text-sm mt-1">Cadena de Suministros</p>
+          <img
+             src={theme === 'dark' ? logoDark : logoLight}
+            alt="Logo Orbital Express"
+            className="w-[82px] h-[82px] mb-3 object-contain"
+          />
+          <h1 className="text-2xl font-semibold text-white">Orbital Express | SCMS</h1>
+          <p className="text-white/50 text-sm mt-1">Bienvenido</p>
         </motion.div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
