@@ -143,7 +143,7 @@ class _CompletarEntregaScreenState extends State<CompletarEntregaScreen> {
                           ],
                         ),
                         const SizedBox(height: 16),
-                        const Divider(height: 1, color: Colors.white24),
+                        Divider(height: 1, color: isLight ? AuroraPalette.darkBase.withValues(alpha: 0.12) : Colors.white24),
                         const SizedBox(height: 16),
                         Text(
                           'Dirección de entrega',

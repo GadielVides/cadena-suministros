@@ -7,29 +7,52 @@ class AuroraPalette {
 
   static const Color darkBase = Color(0xFF0F0C29);
   static const Color darkSurface = Color(0xFF141136);
-  static const Color lightBase = Color(0xFFEFEFFF);
-  static const Color lightSurface = Color(0xFFE6E6FA);
+
+  // ── Modo claro ───────────────────────────────────────────────────────────────
+  // Base y superficie con tono azul-gris más saturado; suficiente distancia
+  // entre ambos para que las sombras neumórficas sean perceptibles.
+  static const Color lightBase    = Color(0xFFE2E2F0); // antes 0xFFEFEFFF (demasiado blanco)
+  static const Color lightSurface = Color(0xFFD8D8EE); // antes 0xFFE6E6FA (muy próximo al base)
+
   static const Color accentStart = Color(0xFF6A11CB);
-  static const Color accentEnd = Color(0xFF2575FC);
-  static const Color lavender = Color(0xFFA29BFE);
-  static const Color aurora1 = Color(0xFF4A00E0);
-  static const Color aurora2 = Color(0xFF8E2DE2);
-  static const Color aurora3 = Color(0xFF12C2E9);
-  static const Color shadowLightDark = Color(0x08FFFFFF);
-  static const Color shadowDarkDark = Color(0xA6000000);
-  static const Color shadowLightLight = Color(0xFFFFFFFF);
-  static const Color shadowDarkLight = Color(0x8DA3B1C6);
+  static const Color accentEnd   = Color(0xFF2575FC);
+  static const Color lavender    = Color(0xFFA29BFE);
+  static const Color aurora1     = Color(0xFF4A00E0);
+  static const Color aurora2     = Color(0xFF8E2DE2);
+  static const Color aurora3     = Color(0xFF12C2E9);
+
+  // Sombras modo oscuro — sin blanco.
+  // El highlight usa una variación más clara del propio base (indigo),
+  // y la sombra usa negro-violeta puro. El relieve se lee como variación
+  // tonal coherente con el universo de color, no como halo blanco.
+  static const Color shadowLightDark = Color(0xFF1E1A45); // indigo más claro que el base
+  static const Color shadowDarkDark  = Color(0xFF060417); // negro-violeta profundo
+
+  // Sombras modo claro corregidas:
+  // · shadowLightLight: highlight superior-izquierdo — blanco puro pero con
+  //   opacidad real para que no se "evapore" sobre el fondo.
+  // · shadowDarkLight: sombra inferior-derecha — azul-gris con opacidad firme
+  //   para que el relieve se lea con claridad.
+  static const Color shadowLightLight = Color(0xCCFFFFFF);   // antes 0xFFFFFFFF (alpha 100% → invisible sobre blanco)
+  static const Color shadowDarkLight  = Color(0xFF9BA7BE);   // antes 0x8DA3B1C6 (muy desaturado y tenue)
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AuroraBackground
+// ─────────────────────────────────────────────────────────────────────────────
 
 class AuroraBackground extends StatefulWidget {
   const AuroraBackground({
     super.key,
     required this.child,
-    this.light = false,
+    // `light` ahora es opcional. Si se omite (null), AuroraBackground
+    // detecta el brillo del tema automáticamente desde el contexto.
+    // Mantener el parámetro evita breaking changes en pantallas que ya lo pasan.
+    this.light,
   });
 
   final Widget child;
-  final bool light;
+  final bool? light;
 
   @override
   State<AuroraBackground> createState() => _AuroraBackgroundState();
@@ -56,7 +79,10 @@ class _AuroraBackgroundState extends State<AuroraBackground>
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = widget.light ? AuroraPalette.lightBase : AuroraPalette.darkBase;
+    // Auto-detecta el tema si no se pasó el parámetro explícitamente.
+    final isLight = widget.light ?? (Theme.of(context).brightness == Brightness.light);
+
+    final baseColor = isLight ? AuroraPalette.lightBase : AuroraPalette.darkBase;
 
     return AnimatedBuilder(
       animation: _controller,
@@ -68,9 +94,17 @@ class _AuroraBackgroundState extends State<AuroraBackground>
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: widget.light
-                  ? const [AuroraPalette.lightBase, AuroraPalette.lightSurface, AuroraPalette.lightBase]
-                  : const [AuroraPalette.darkBase, AuroraPalette.darkSurface, AuroraPalette.darkBase],
+              colors: isLight
+                  ? const [
+                      AuroraPalette.lightBase,
+                      AuroraPalette.lightSurface,
+                      AuroraPalette.lightBase,
+                    ]
+                  : const [
+                      AuroraPalette.darkBase,
+                      AuroraPalette.darkSurface,
+                      AuroraPalette.darkBase,
+                    ],
             ),
           ),
           child: Stack(
@@ -80,21 +114,21 @@ class _AuroraBackgroundState extends State<AuroraBackground>
                 size: 380,
                 top: -60 + math.sin(t) * 18,
                 left: -110 + math.cos(t) * 22,
-                opacity: widget.light ? 0.12 : 0.28,
+                opacity: isLight ? 0.15 : 0.28,
               ),
               _AuroraBlob(
                 color: AuroraPalette.aurora2,
                 size: 460,
                 bottom: -140 + math.sin(t * 0.8) * 16,
                 right: -80 + math.cos(t * 0.9) * 18,
-                opacity: widget.light ? 0.1 : 0.25,
+                opacity: isLight ? 0.12 : 0.25,
               ),
               _AuroraBlob(
                 color: AuroraPalette.aurora3,
                 size: 320,
                 top: MediaQuery.of(context).size.height * 0.34,
                 left: -150 + math.sin(t * 1.2) * 24,
-                opacity: widget.light ? 0.08 : 0.22,
+                opacity: isLight ? 0.10 : 0.22,
               ),
               Positioned.fill(child: widget.child),
             ],
@@ -138,7 +172,10 @@ class _AuroraBlob extends StatelessWidget {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: RadialGradient(
-              colors: [color.withValues(alpha: opacity), color.withValues(alpha: 0.0)],
+              colors: [
+                color.withValues(alpha: opacity),
+                color.withValues(alpha: 0.0),
+              ],
               stops: const [0.0, 1.0],
             ),
           ),
@@ -147,6 +184,10 @@ class _AuroraBlob extends StatelessWidget {
     );
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GlassCard
+// ─────────────────────────────────────────────────────────────────────────────
 
 class GlassCard extends StatelessWidget {
   const GlassCard({
@@ -167,9 +208,84 @@ class GlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isLight = Theme.of(context).brightness == Brightness.light;
+
+    // Modo claro: fondo sólido (no semitransparente) para que las sombras
+    // neumórficas tengan una superficie definida sobre la que contrastar.
+    // Un fondo con alpha bajo hace que la sombra se "confunda" con el fondo
+    // del AuroraBackground y desaparezca visualmente.
     final background = isLight
-        ? (inset ? AuroraPalette.lightSurface.withValues(alpha: 0.82) : AuroraPalette.lightBase.withValues(alpha: 0.55))
-        : (inset ? AuroraPalette.darkBase.withValues(alpha: 0.66) : AuroraPalette.darkSurface.withValues(alpha: 0.45));
+        ? (inset
+            ? AuroraPalette.lightSurface                        // hundido: ligeramente más oscuro
+            : AuroraPalette.lightBase)                          // elevado: color base limpio
+        : (inset
+            ? AuroraPalette.darkBase.withValues(alpha: 0.66)
+            : AuroraPalette.darkSurface.withValues(alpha: 0.45));
+
+    // Sombras neumórficas para modo claro calibradas:
+    // · offset mayor (8 px) para un relieve más pronunciado y legible
+    // · highlight blanco a 80 % de opacidad (no 100 %, que lo hace invisible)
+    // · sombra oscura con color definido y opacidad media
+    final List<BoxShadow> lightElevatedShadows = [
+      const BoxShadow(
+        color: AuroraPalette.shadowLightLight,   // blanco con alpha 0.80
+        offset: Offset(-7, -7),
+        blurRadius: 16,
+        spreadRadius: 0,
+      ),
+      BoxShadow(
+        color: AuroraPalette.shadowDarkLight.withValues(alpha: 0.55),
+        offset: const Offset(7, 7),
+        blurRadius: 18,
+        spreadRadius: 0,
+      ),
+    ];
+
+    // Inset (hundido): las sombras van en dirección contraria y se añade
+    // un borde interior sutil para reforzar la sensación de cavidad.
+    final List<BoxShadow> lightInsetShadows = [
+      BoxShadow(
+        color: AuroraPalette.shadowDarkLight.withValues(alpha: 0.45),
+        offset: const Offset(4, 4),
+        blurRadius: 10,
+        spreadRadius: 0,
+      ),
+      const BoxShadow(
+        color: AuroraPalette.shadowLightLight,
+        offset: Offset(-4, -4),
+        blurRadius: 10,
+        spreadRadius: 0,
+      ),
+    ];
+
+    final List<BoxShadow> darkElevatedShadows = [
+      // highlight: indigo claro, sin blanco
+      const BoxShadow(
+        color: AuroraPalette.shadowLightDark,
+        offset: Offset(-5, -5),
+        blurRadius: 12,
+        spreadRadius: 0,
+      ),
+      // sombra: negro-violeta profundo
+      const BoxShadow(
+        color: AuroraPalette.shadowDarkDark,
+        offset: Offset(5, 5),
+        blurRadius: 14,
+        spreadRadius: 0,
+      ),
+    ];
+
+    final List<BoxShadow> darkInsetShadows = [
+      const BoxShadow(
+        color: Color.fromRGBO(0, 0, 0, 0.70),
+        offset: Offset(3, 3),
+        blurRadius: 10,
+      ),
+      const BoxShadow(
+        color: Color.fromRGBO(255, 255, 255, 0.04),
+        offset: Offset(-3, -3),
+        blurRadius: 10,
+      ),
+    ];
 
     return Material(
       color: Colors.transparent,
@@ -181,44 +297,25 @@ class GlassCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(
             color: isLight
-                ? AuroraPalette.accentStart.withValues(alpha: 0.08)
+                ? (inset
+                    ? AuroraPalette.shadowDarkLight.withValues(alpha: 0.18)
+                    : AuroraPalette.accentStart.withValues(alpha: 0.06))
                 : Colors.white.withValues(alpha: 0.05),
+            width: 1,
           ),
-          boxShadow: inset
-              ? [
-                  BoxShadow(
-                    color: isLight
-                        ? const Color.fromRGBO(163, 177, 198, 0.42)
-                        : const Color.fromRGBO(0, 0, 0, 0.7),
-                    offset: const Offset(3, 3),
-                    blurRadius: 10,
-                  ),
-                  BoxShadow(
-                    color: isLight
-                        ? const Color.fromRGBO(255, 255, 255, 0.8)
-                        : const Color.fromRGBO(255, 255, 255, 0.04),
-                    offset: const Offset(-3, -3),
-                    blurRadius: 10,
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: isLight ? AuroraPalette.shadowLightLight : AuroraPalette.shadowLightDark,
-                    offset: const Offset(-6, -6),
-                    blurRadius: 18,
-                  ),
-                  BoxShadow(
-                    color: isLight ? AuroraPalette.shadowDarkLight : AuroraPalette.shadowDarkDark,
-                    offset: const Offset(6, 6),
-                    blurRadius: 20,
-                  ),
-                ],
+          boxShadow: isLight
+              ? (inset ? lightInsetShadows : lightElevatedShadows)
+              : (inset ? darkInsetShadows : darkElevatedShadows),
         ),
         child: child,
       ),
     );
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AuroraButton
+// ─────────────────────────────────────────────────────────────────────────────
 
 class AuroraButton extends StatelessWidget {
   const AuroraButton({
@@ -260,12 +357,14 @@ class AuroraButton extends StatelessWidget {
                 : null,
             color: primary
                 ? null
-                : (isLight ? AuroraPalette.lightSurface : AuroraPalette.darkSurface),
+                : (isLight ? AuroraPalette.lightBase : AuroraPalette.darkSurface),
             boxShadow: [
               BoxShadow(
                 color: primary
                     ? AuroraPalette.accentStart.withValues(alpha: 0.28)
-                    : (isLight ? AuroraPalette.shadowLightLight : AuroraPalette.shadowLightDark),
+                    : (isLight
+                        ? AuroraPalette.shadowLightLight
+                        : AuroraPalette.shadowLightDark),
                 offset: const Offset(-4, -4),
                 blurRadius: 10,
               ),
@@ -273,8 +372,8 @@ class AuroraButton extends StatelessWidget {
                 color: primary
                     ? AuroraPalette.accentEnd.withValues(alpha: 0.35)
                     : (isLight
-                        ? const Color.fromRGBO(163, 177, 198, 0.5)
-                        : const Color.fromRGBO(0, 0, 0, 0.55)),
+                        ? AuroraPalette.shadowDarkLight.withValues(alpha: 0.5)
+                        : AuroraPalette.shadowDarkDark),
                 offset: const Offset(4, 4),
                 blurRadius: 10,
               ),
@@ -282,22 +381,30 @@ class AuroraButton extends StatelessWidget {
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
             children: [
               if (loading)
                 const SizedBox(
                   height: 18,
                   width: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2.2, color: Colors.white),
                 )
               else if (icon != null) ...[
-                Icon(icon, size: 18, color: primary ? Colors.white : (isLight ? AuroraPalette.darkBase : Colors.white)),
+                Icon(
+                  icon,
+                  size: 18,
+                  color: primary
+                      ? Colors.white
+                      : (isLight ? AuroraPalette.darkBase : Colors.white),
+                ),
                 const SizedBox(width: 8),
               ],
               Text(
                 label,
                 style: TextStyle(
-                  color: primary ? Colors.white : (isLight ? AuroraPalette.darkBase : Colors.white),
+                  color: primary
+                      ? Colors.white
+                      : (isLight ? AuroraPalette.darkBase : Colors.white),
                   fontWeight: FontWeight.w600,
                   fontSize: 14,
                 ),
@@ -309,6 +416,10 @@ class AuroraButton extends StatelessWidget {
     );
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AuroraInsetIcon
+// ─────────────────────────────────────────────────────────────────────────────
 
 class AuroraInsetIcon extends StatelessWidget {
   const AuroraInsetIcon({
@@ -325,26 +436,42 @@ class AuroraInsetIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isLight = Theme.of(context).brightness == Brightness.light;
+
+    // En modo claro, el icono tiene efecto elevado (sobresale) no hundido.
+    // Usamos el mismo patrón que GlassCard elevada para coherencia visual.
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: isLight ? AuroraPalette.lightSurface : AuroraPalette.darkSurface,
-        boxShadow: [
-          BoxShadow(
-            color: isLight
-                ? const Color.fromRGBO(163, 177, 198, 0.48)
-                : const Color.fromRGBO(0, 0, 0, 0.55),
-            offset: const Offset(3, 3),
-            blurRadius: 8,
-          ),
-          BoxShadow(
-            color: isLight ? AuroraPalette.shadowLightLight : AuroraPalette.shadowLightDark,
-            offset: const Offset(-3, -3),
-            blurRadius: 8,
-          ),
-        ],
+        color: isLight ? AuroraPalette.lightBase : AuroraPalette.darkSurface,
+        boxShadow: isLight
+            ? [
+                const BoxShadow(
+                  color: AuroraPalette.shadowLightLight,
+                  offset: Offset(-4, -4),
+                  blurRadius: 8,
+                  spreadRadius: 0,
+                ),
+                BoxShadow(
+                  color: AuroraPalette.shadowDarkLight.withValues(alpha: 0.50),
+                  offset: const Offset(4, 4),
+                  blurRadius: 8,
+                  spreadRadius: 0,
+                ),
+              ]
+            : [
+                const BoxShadow(
+                  color: AuroraPalette.shadowDarkDark,  // negro-violeta
+                  offset: Offset(4, 4),
+                  blurRadius: 8,
+                ),
+                const BoxShadow(
+                  color: AuroraPalette.shadowLightDark, // indigo claro
+                  offset: Offset(-4, -4),
+                  blurRadius: 8,
+                ),
+              ],
       ),
       child: Icon(
         icon,
@@ -354,6 +481,66 @@ class AuroraInsetIcon extends StatelessWidget {
     );
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AuroraLogo
+// ─────────────────────────────────────────────────────────────────────────────
+
+class AuroraLogo extends StatelessWidget {
+  const AuroraLogo({
+    super.key,
+    this.size = 56,
+  });
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isLight ? AuroraPalette.lightBase : AuroraPalette.darkSurface,
+        boxShadow: isLight
+            ? [
+                const BoxShadow(
+                  color: AuroraPalette.shadowLightLight,
+                  offset: Offset(-4, -4),
+                  blurRadius: 8,
+                ),
+                BoxShadow(
+                  color: AuroraPalette.shadowDarkLight.withValues(alpha: 0.50),
+                  offset: const Offset(4, 4),
+                  blurRadius: 8,
+                ),
+              ]
+            : [
+                const BoxShadow(
+                  color: AuroraPalette.shadowDarkDark,
+                  offset: Offset(4, 4),
+                  blurRadius: 8,
+                ),
+                const BoxShadow(
+                  color: AuroraPalette.shadowLightDark,
+                  offset: Offset(-4, -4),
+                  blurRadius: 8,
+                ),
+              ],
+      ),
+      padding: EdgeInsets.all(size * 0.2),
+      child: Image.asset(
+        'assets/logo.png',
+        fit: BoxFit.contain,
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AuroraSectionTitle
+// ─────────────────────────────────────────────────────────────────────────────
 
 class AuroraSectionTitle extends StatelessWidget {
   const AuroraSectionTitle({
@@ -382,7 +569,8 @@ class AuroraSectionTitle extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: isLight ? AuroraPalette.darkBase : Colors.white,
+                  color:
+                      isLight ? AuroraPalette.darkBase : Colors.white,
                 ),
               ),
               if (subtitle != null) ...[
@@ -391,7 +579,9 @@ class AuroraSectionTitle extends StatelessWidget {
                   subtitle!,
                   style: TextStyle(
                     fontSize: 12,
-                    color: isLight ? AuroraPalette.darkBase.withValues(alpha: 0.55) : Colors.white.withValues(alpha: 0.35),
+                    color: isLight
+                        ? AuroraPalette.darkBase.withValues(alpha: 0.55)
+                        : Colors.white.withValues(alpha: 0.35),
                   ),
                 ),
               ],
@@ -403,6 +593,10 @@ class AuroraSectionTitle extends StatelessWidget {
     );
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AuroraStatCard
+// ─────────────────────────────────────────────────────────────────────────────
 
 class AuroraStatCard extends StatelessWidget {
   const AuroraStatCard({
@@ -420,6 +614,7 @@ class AuroraStatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isLight = Theme.of(context).brightness == Brightness.light;
     return GlassCard(
       padding: const EdgeInsets.all(16),
       radius: 24,
@@ -435,7 +630,7 @@ class AuroraStatCard extends StatelessWidget {
               fontSize: 11,
               fontWeight: FontWeight.w600,
               letterSpacing: 1.1,
-              color: Theme.of(context).brightness == Brightness.light
+              color: isLight
                   ? AuroraPalette.darkBase.withValues(alpha: 0.45)
                   : Colors.white.withValues(alpha: 0.4),
             ),
@@ -446,10 +641,10 @@ class AuroraStatCard extends StatelessWidget {
               value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
-                color: Colors.white,
+                color: isLight ? AuroraPalette.darkBase : Colors.white,
               ),
             ),
           ),
@@ -462,7 +657,7 @@ class AuroraStatCard extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11,
                 fontStyle: FontStyle.italic,
-                color: Theme.of(context).brightness == Brightness.light
+                color: isLight
                     ? AuroraPalette.darkBase.withValues(alpha: 0.4)
                     : Colors.white.withValues(alpha: 0.3),
               ),
@@ -473,6 +668,10 @@ class AuroraStatCard extends StatelessWidget {
     );
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AuroraStatusPill
+// ─────────────────────────────────────────────────────────────────────────────
 
 class AuroraStatusPill extends StatelessWidget {
   const AuroraStatusPill({
@@ -486,6 +685,7 @@ class AuroraStatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isLight = Theme.of(context).brightness == Brightness.light;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
@@ -495,14 +695,44 @@ class AuroraStatusPill extends StatelessWidget {
                 colors: [AuroraPalette.accentStart, AuroraPalette.accentEnd],
               )
             : null,
-        color: active ? null : Colors.white.withValues(alpha: 0.04),
+        color: active
+            ? null
+            : (isLight
+                ? AuroraPalette.lightBase
+                : Colors.white.withValues(alpha: 0.04)),
         border: Border.all(
-          color: active ? Colors.transparent : Colors.white.withValues(alpha: 0.08),
+          color: active
+              ? Colors.transparent
+              : (isLight
+                  ? AuroraPalette.shadowDarkLight.withValues(alpha: 0.30)
+                  : Colors.white.withValues(alpha: 0.08)),
+          width: 1,
         ),
+        // Pills inactivas también llevan mini-sombra en modo claro
+        boxShadow: (!active && isLight)
+            ? [
+                const BoxShadow(
+                  color: AuroraPalette.shadowLightLight,
+                  offset: Offset(-2, -2),
+                  blurRadius: 5,
+                ),
+                BoxShadow(
+                  color: AuroraPalette.shadowDarkLight.withValues(alpha: 0.35),
+                  offset: const Offset(2, 2),
+                  blurRadius: 5,
+                ),
+              ]
+            : null,
       ),
       child: Text(
         label,
-        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white),
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: active
+              ? Colors.white
+              : (isLight ? AuroraPalette.darkBase : Colors.white),
+        ),
       ),
     );
   }

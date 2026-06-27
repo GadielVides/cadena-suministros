@@ -28,7 +28,7 @@ class CadenaSuministrosApp extends StatelessWidget {
 ThemeData _buildTheme(Brightness brightness) {
   final isDark = brightness == Brightness.dark;
   final surface = isDark ? AuroraPalette.darkSurface : AuroraPalette.lightSurface;
-  final base = isDark ? AuroraPalette.darkBase : AuroraPalette.lightBase;
+  final text = isDark ? Colors.white : AuroraPalette.darkBase;
 
   return ThemeData(
     useMaterial3: true,
@@ -45,16 +45,16 @@ ThemeData _buildTheme(Brightness brightness) {
       backgroundColor: Colors.transparent,
       elevation: 0,
       centerTitle: false,
-      iconTheme: IconThemeData(color: isDark ? Colors.white : base),
+      iconTheme: IconThemeData(color: text),
       titleTextStyle: TextStyle(
-        color: isDark ? Colors.white : base,
+        color: text,
         fontSize: 20,
         fontWeight: FontWeight.w700,
       ),
     ),
     textTheme: (isDark ? ThemeData.dark() : ThemeData.light()).textTheme.apply(
-      bodyColor: isDark ? Colors.white : base,
-      displayColor: isDark ? Colors.white : base,
+      bodyColor: text,
+      displayColor: text,
     ),
   );
 }
@@ -97,7 +97,7 @@ class _SplashView extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const AuroraInsetIcon(icon: Icons.delivery_dining_rounded, size: 62),
+                const AuroraLogo(size: 72),
                 const SizedBox(height: 16),
                 Text(
                   'Cargando sesión',

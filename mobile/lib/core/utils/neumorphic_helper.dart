@@ -5,18 +5,21 @@ import '../widgets/aurora/aurora_components.dart';
 class NeumorphicHelper {
   NeumorphicHelper._();
 
-  static const Color baseDark = AuroraPalette.darkBase;
-  static const Color lightShadowDark = AuroraPalette.shadowLightDark;
-  static const Color darkShadowDark = AuroraPalette.shadowDarkDark;
+  static const Color baseDark        = AuroraPalette.darkBase;
+  // Modo oscuro: highlight = indigo más claro que el base (no blanco)
+  static const Color lightShadowDark  = AuroraPalette.shadowLightDark; // Color(0xFF1E1A45)
+  static const Color darkShadowDark   = AuroraPalette.shadowDarkDark;  // Color(0xFF060417)
 
-  static const Color baseLight = AuroraPalette.lightBase;
-  static const Color lightShadowLight = AuroraPalette.shadowLightLight;
-  static const Color darkShadowLight = AuroraPalette.shadowDarkLight;
+  static const Color baseLight       = AuroraPalette.lightBase;     // Color(0xFFE2E2F0)
+  static const Color lightShadowLight = AuroraPalette.shadowLightLight; // Color(0xCCFFFFFF)
+  static const Color darkShadowLight  = AuroraPalette.shadowDarkLight;  // Color(0xFF9BA7BE)
 
-  static bool isDarkMode(BuildContext context) {
-    return Theme.of(context).brightness == Brightness.dark;
-  }
+  static bool isDarkMode(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
 
+  // ───────────────────────────────────────────────────────────────────────────
+  // elevatedDecoration — superficie que "sale hacia el usuario"
+  // ───────────────────────────────────────────────────────────────────────────
   static BoxDecoration elevatedDecoration({
     Color? color,
     double radius = 16.0,
@@ -31,41 +34,48 @@ class NeumorphicHelper {
         borderRadius: BorderRadius.circular(radius),
         boxShadow: [
           BoxShadow(
-            color: darkShadowDark.withValues(alpha: intensity),
-            offset: const Offset(4, 4),
-            blurRadius: 8 * intensity,
+            color: darkShadowDark,                    // negro-violeta, sin alpha extra
+            offset: Offset(5 * intensity, 5 * intensity),
+            blurRadius: 10 * intensity,
             spreadRadius: 0,
           ),
           BoxShadow(
-            color: lightShadowDark.withValues(alpha: intensity),
-            offset: const Offset(-4, -4),
-            blurRadius: 8 * intensity,
+            color: lightShadowDark,                   // indigo claro
+            offset: Offset(-5 * intensity, -5 * intensity),
+            blurRadius: 10 * intensity,
             spreadRadius: 0,
           ),
         ],
       );
     }
 
+    // Modo claro: offsets y blur más generosos para que el relieve sea
+    // visible sobre el fondo azul-gris (lightBase).
     return BoxDecoration(
       color: baseColor,
       borderRadius: BorderRadius.circular(radius),
       boxShadow: [
+        // highlight superior-izquierdo
         BoxShadow(
-          color: darkShadowLight.withValues(alpha: 0.4 * intensity),
-          offset: Offset(5 * intensity, 5 * intensity),
-          blurRadius: 12 * intensity,
+          color: lightShadowLight,                             // 0xCCFFFFFF
+          offset: Offset(-6 * intensity, -6 * intensity),
+          blurRadius: 14 * intensity,
           spreadRadius: 0,
         ),
+        // sombra inferior-derecha
         BoxShadow(
-          color: lightShadowLight,
-          offset: Offset(-5 * intensity, -5 * intensity),
-          blurRadius: 12 * intensity,
+          color: darkShadowLight.withValues(alpha: 0.50 * intensity),
+          offset: Offset(6 * intensity, 6 * intensity),
+          blurRadius: 14 * intensity,
           spreadRadius: 0,
         ),
       ],
     );
   }
 
+  // ───────────────────────────────────────────────────────────────────────────
+  // pressedDecoration — superficie "presionada" / hundida
+  // ───────────────────────────────────────────────────────────────────────────
   static BoxDecoration pressedDecoration({
     Color? color,
     double radius = 16.0,
@@ -80,41 +90,45 @@ class NeumorphicHelper {
         borderRadius: BorderRadius.circular(radius),
         boxShadow: [
           BoxShadow(
-            color: lightShadowDark.withValues(alpha: intensity * 0.5),
-            offset: const Offset(2, 2),
-            blurRadius: 4 * intensity,
+            color: lightShadowDark,
+            offset: Offset(2 * intensity, 2 * intensity),
+            blurRadius: 5 * intensity,
             spreadRadius: 0,
           ),
           BoxShadow(
-            color: darkShadowDark.withValues(alpha: intensity),
-            offset: const Offset(-2, -2),
-            blurRadius: 4 * intensity,
+            color: darkShadowDark,
+            offset: Offset(-2 * intensity, -2 * intensity),
+            blurRadius: 5 * intensity,
             spreadRadius: 0,
           ),
         ],
       );
     }
 
+    // Modo claro presionado: sombras invertidas respecto al elevado.
     return BoxDecoration(
       color: baseColor,
       borderRadius: BorderRadius.circular(radius),
       boxShadow: [
         BoxShadow(
-          color: lightShadowLight,
-          offset: Offset(2 * intensity, 2 * intensity),
-          blurRadius: 6 * intensity,
+          color: darkShadowLight.withValues(alpha: 0.45 * intensity),
+          offset: Offset(3 * intensity, 3 * intensity),
+          blurRadius: 8 * intensity,
           spreadRadius: 0,
         ),
         BoxShadow(
-          color: darkShadowLight.withValues(alpha: 0.3 * intensity),
-          offset: Offset(-2 * intensity, -2 * intensity),
-          blurRadius: 6 * intensity,
+          color: lightShadowLight,
+          offset: Offset(-3 * intensity, -3 * intensity),
+          blurRadius: 8 * intensity,
           spreadRadius: 0,
         ),
       ],
     );
   }
 
+  // ───────────────────────────────────────────────────────────────────────────
+  // flatDecoration — superficie plana, relieve mínimo
+  // ───────────────────────────────────────────────────────────────────────────
   static BoxDecoration flatDecoration({
     Color? color,
     double radius = 16.0,
@@ -127,15 +141,15 @@ class NeumorphicHelper {
         color: baseColor,
         borderRadius: BorderRadius.circular(radius),
         boxShadow: [
-          BoxShadow(
-            color: darkShadowDark.withValues(alpha: 0.3),
-            offset: const Offset(2, 2),
-            blurRadius: 4,
+          const BoxShadow(
+            color: darkShadowDark,
+            offset: Offset(2, 2),
+            blurRadius: 5,
           ),
-          BoxShadow(
-            color: lightShadowDark.withValues(alpha: 0.3),
-            offset: const Offset(-2, -2),
-            blurRadius: 4,
+          const BoxShadow(
+            color: lightShadowDark,
+            offset: Offset(-2, -2),
+            blurRadius: 5,
           ),
         ],
       );
@@ -146,18 +160,24 @@ class NeumorphicHelper {
       borderRadius: BorderRadius.circular(radius),
       boxShadow: [
         BoxShadow(
-          color: darkShadowLight.withValues(alpha: 0.25),
+          color: darkShadowLight.withValues(alpha: 0.40),
           offset: const Offset(3, 3),
-          blurRadius: 6,
+          blurRadius: 7,
+          spreadRadius: 0,
         ),
-        BoxShadow(
+        const BoxShadow(
           color: lightShadowLight,
-          offset: const Offset(-3, -3),
-          blurRadius: 6,
+          offset: Offset(-3, -3),
+          blurRadius: 7,
+          spreadRadius: 0,
         ),
       ],
     );
   }
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // Helpers de conveniencia (widgets)
+  // ───────────────────────────────────────────────────────────────────────────
 
   static Widget elevatedContainer({
     required Widget child,

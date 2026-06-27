@@ -805,7 +805,7 @@ class _ProfileTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Elige c?mo se ve el m?dulo.',
+                  'Elige cómo se ve el módulo.',
                   style: TextStyle(
                     fontSize: 12,
                     color: isLight
@@ -852,40 +852,87 @@ class _ProfileTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isLight = Theme.of(context).brightness == Brightness.light;
+    final textColor = isLight ? const Color(0xFF0F0C29) : Colors.white;
+    final dimColor = textColor.withValues(alpha: isLight ? 0.40 : 0.32);
+
+    // Extraer solo el nombre de pila del userName completo para evitar
+    // repetir el apellido que ya se muestra junto al nombre completo.
+    final firstName = userName.split(' ').first;
+
+    // Limpiar el branchLabel: quitar prefijos tipo "Sucursal " redundantes.
+    final branchShort = branchLabel.replaceFirst(RegExp(r'^[Ss]ucursal\s+', caseSensitive: false), '');
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+
+          // ── Header rediseñado ─────────────────────────────────────────────
+          // El nombre es el protagonista absoluto. El ícono pasa a ser un
+          // detalle pequeño, no el centro visual.
           GlassCard(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
             radius: 30,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Etiqueta discreta arriba
+                Text(
+                  'Repartidor · Operativo',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.1,
+                    color: AuroraPalette.lavender.withValues(alpha: 0.75),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                // Nombre grande como protagonista
+                Text(
+                  userName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 32,
+                    height: 1.0,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.5,
+                    color: textColor,
+                  ),
+                ),
+                const SizedBox(height: 14),
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    const AuroraInsetIcon(icon: Icons.person_rounded, size: 58),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    const AuroraStatusPill(label: 'Online', active: true),
+                    const SizedBox(width: 10),
+                    // Sucursal inline junto al status, sin repetir "Sucursal"
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        color: Colors.transparent,
+                        border: Border.all(
+                          color: textColor.withValues(alpha: isLight ? 0.12 : 0.10),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
+                          Icon(
+                            Icons.storefront_rounded,
+                            size: 12,
+                            color: dimColor,
+                          ),
+                          const SizedBox(width: 5),
                           Text(
-                            userName,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                            branchShort,
                             style: TextStyle(
-                              fontSize: 24,
-                              height: 1.05,
-                              fontWeight: FontWeight.w900,
-                              color: isLight ? const Color(0xFF0F0C29) : Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: dimColor,
                             ),
                           ),
-                          const SizedBox(height: 10),
-                          const AuroraStatusPill(label: 'Online', active: true),
                         ],
                       ),
                     ),
@@ -894,112 +941,99 @@ class _ProfileTab extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 18),
-          const AuroraSectionTitle(
-            title: 'Información',
-            subtitle: 'Datos del usuario y cuenta',
+
+          const SizedBox(height: 20),
+          const TimelineHeader(
+            title: 'Datos de contacto',
+            countLabel: 'Perfil',
+          ),
+          const SizedBox(height: 10),
+
+          // ── Datos de contacto — bloques independientes ────────────────────
+          _ProfileDataCard(
+            label: 'correo',
+            value: email,
+            icon: Icons.alternate_email_rounded,
+            onTap: () {},
           ),
           const SizedBox(height: 12),
-          GlassCard(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            radius: 24,
-            child: Column(
-              children: [
-                _ProfileMenuTile(
-                  icon: Icons.badge_rounded,
-                  title: 'Rol',
-                  subtitle: 'Repartidor',
-                  trailingValue: 'Operativo',
-                  onTap: () {},
-                ),
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: isLight
-                      ? const Color(0xFF0F0C29).withValues(alpha: 0.08)
-                      : Colors.white.withValues(alpha: 0.06),
-                ),
-                _ProfileMenuTile(
-                  icon: Icons.person_rounded,
-                  title: 'Nombre',
-                  subtitle: userName,
-                  trailingValue: '',
-                  onTap: () {},
-                ),
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: isLight
-                      ? const Color(0xFF0F0C29).withValues(alpha: 0.08)
-                      : Colors.white.withValues(alpha: 0.06),
-                ),
-                _ProfileMenuTile(
-                  icon: Icons.person_outline_rounded,
-                  title: 'Apellido',
-                  subtitle: lastName.isNotEmpty ? lastName : '-',
-                  trailingValue: '',
-                  onTap: () {},
-                ),
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: isLight
-                      ? const Color(0xFF0F0C29).withValues(alpha: 0.08)
-                      : Colors.white.withValues(alpha: 0.06),
-                ),
-                _ProfileMenuTile(
-                  icon: Icons.mail_outline_rounded,
-                  title: 'Correo',
-                  subtitle: email,
-                  trailingValue: '',
-                  onTap: () {},
-                ),
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: isLight
-                      ? const Color(0xFF0F0C29).withValues(alpha: 0.08)
-                      : Colors.white.withValues(alpha: 0.06),
-                ),
-                _ProfileMenuTile(
-                  icon: Icons.storefront_rounded,
-                  title: 'Sucursal',
-                  subtitle: branchLabel,
-                  trailingValue: '',
-                  onTap: () {},
-                ),
-              ],
-            ),
+          _ProfileDataCard(
+            label: 'nombre',
+            value: firstName,
+            icon: Icons.badge_rounded,
+            onTap: () {},
           ),
-          const SizedBox(height: 18),
-          const AuroraSectionTitle(
+
+          const SizedBox(height: 20),
+          const TimelineHeader(
             title: 'Configuración',
-            subtitle: 'Apariencia y sesión',
+            countLabel: 'Tema',
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+
+          // ── Apariencia ────────────────────────────────────────────────────
           GlassCard(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
             radius: 24,
-            child: Column(
+            child: Row(
               children: [
-                _ProfileMenuTile(
+                AuroraInsetIcon(
                   icon: Icons.palette_outlined,
-                  title: 'Tema',
-                  subtitle: 'Actual: ${_themeLabel(themeMode)}',
-                  trailingValue: '',
-                  onTap: () => _openThemeSheet(context),
+                  size: 44,
                 ),
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: isLight
-                      ? const Color(0xFF0F0C29).withValues(alpha: 0.08)
-                      : Colors.white.withValues(alpha: 0.06),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _themeLabel(themeMode),
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: textColor,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      Text(
+                        'apariencia',
+                        style: TextStyle(
+                          fontSize: 11,
+                          letterSpacing: 0.8,
+                          color: dimColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                GestureDetector(
+                  onTap: () => _openThemeSheet(context),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AuroraPalette.accentEnd.withValues(alpha: 0.35),
+                      ),
+                      color: AuroraPalette.accentEnd.withValues(alpha: isLight ? 0.07 : 0.12),
+                    ),
+                    child: Text(
+                      'cambiar',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AuroraPalette.accentEnd,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 18),
+
+          const SizedBox(height: 20),
+
+          // ── Cerrar sesión ─────────────────────────────────────────────────
           AuroraButton(
             primary: true,
             label: 'Cerrar sesión',
@@ -1012,82 +1046,62 @@ class _ProfileTab extends StatelessWidget {
   }
 }
 
-class _ProfileMenuTile extends StatelessWidget {
-  const _ProfileMenuTile({
+// ─────────────────────────────────────────────────────────────────────────────
+// _ProfileDataCard — card compacta con valor como protagonista
+// ─────────────────────────────────────────────────────────────────────────────
+class _ProfileDataCard extends StatelessWidget {
+  const _ProfileDataCard({
+    required this.label,
+    required this.value,
     required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.trailingValue,
     required this.onTap,
   });
 
+  final String label;
+  final String value;
   final IconData icon;
-  final String title;
-  final String subtitle;
-  final String trailingValue;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final isLight = Theme.of(context).brightness == Brightness.light;
+    final textColor = isLight ? const Color(0xFF0F0C29) : Colors.white;
+    final dimColor = textColor.withValues(alpha: isLight ? 0.38 : 0.30);
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
-          child: Row(
-            children: [
-              AuroraInsetIcon(icon: icon, size: 42),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: isLight ? const Color(0xFF0F0C29) : Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: isLight
-                            ? const Color(0xFF0F0C29).withValues(alpha: 0.55)
-                            : Colors.white.withValues(alpha: 0.36),
-                      ),
-                    ),
-                  ],
-                ),
+    return GestureDetector(
+      onTap: onTap,
+      child: GlassCard(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+        radius: 22,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 18, color: AuroraPalette.lavender),
+            const SizedBox(height: 10),
+            // Valor primero y grande
+            Text(
+              value,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: textColor,
+                height: 1.15,
               ),
-              if (trailingValue.isNotEmpty) ...[
-                const SizedBox(width: 10),
-                Text(
-                  trailingValue,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: isLight
-                        ? const Color(0xFF0F0C29).withValues(alpha: 0.42)
-                        : Colors.white.withValues(alpha: 0.3),
-                  ),
-                ),
-              ] else
-                Icon(
-                  Icons.chevron_right_rounded,
-                  color: isLight
-                      ? const Color(0xFF0F0C29).withValues(alpha: 0.35)
-                      : Colors.white.withValues(alpha: 0.28),
-                ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 4),
+            // Etiqueta discreta debajo
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w500,
+                letterSpacing: 0.8,
+                color: dimColor,
+              ),
+            ),
+          ],
         ),
       ),
     );
