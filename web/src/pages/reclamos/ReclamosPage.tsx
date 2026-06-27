@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, AlertCircle, Pencil } from 'lucide-react'
 import { PageTitle } from '../../components/ui/PageTitle'
@@ -21,10 +21,24 @@ interface Reclamo {
 }
 
 interface Cliente { id_cliente: number; nombre: string; apellido: string }
-interface Pedido { id_pedido: number; codigo?: string }
+interface Pedido { id_pedido: number; codigo?: string; id_cliente?: number }
 
-const TIPOS = ['producto_danado', 'entrega_tardia', 'faltante', 'otro']
-const ESTADOS = ['abierto', 'en_proceso', 'resuelto', 'cerrado']
+const TIPOS = ['dano', 'retraso', 'producto_incorrecto', 'otro']
+const ESTADOS = ['abierto', 'en_revision', 'resuelto', 'cerrado']
+
+const TIPO_LABELS: Record<string, string> = {
+  dano: 'Producto dañado',
+  retraso: 'Entrega tardía',
+  producto_incorrecto: 'Producto incorrecto / Faltante',
+  otro: 'Otro',
+}
+
+const ESTADO_LABELS: Record<string, string> = {
+  abierto: 'Abierto',
+  en_revision: 'En revisión',
+  resuelto: 'Resuelto',
+  cerrado: 'Cerrado',
+}
 
 export function ReclamosPage() {
   const qc = useQueryClient()
@@ -93,8 +107,8 @@ export function ReclamosPage() {
       </div>
     )},
     { key: 'id_pedido', label: 'Pedido', render: (r) => <span className="text-white/70">{r.pedido_codigo ?? 'Pedido'}</span> },
-    { key: 'tipo', label: 'Tipo', render: (r) => tipoBadge(r.tipo) },
-    { key: 'estado', label: 'Estado', render: (r) => estadoBadge(r.estado) },
+    { key: 'tipo', label: 'Tipo', render: (r) => tipoBadge(TIPO_LABELS[r.tipo] ?? r.tipo) },
+    { key: 'estado', label: 'Estado', render: (r) => estadoBadge(ESTADO_LABELS[r.estado] ?? r.estado) },
     { key: 'created_at', label: 'Fecha', render: (r) => <span className="text-white/60">{new Date(r.created_at).toLocaleString()}</span> },
   ]
 
@@ -151,7 +165,7 @@ export function ReclamosPage() {
             <select value={form.tipo} onChange={(e) => setForm((f) => ({ ...f, tipo: e.target.value }))} className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
               {TIPOS.map((t) => (
                   <option key={t} value={t}>
-                    {t.replace('_', ' ').replace('danado', 'dañado')}
+                    {TIPO_LABELS[t]}
                   </option>
                 ))}
             </select>
@@ -173,7 +187,7 @@ export function ReclamosPage() {
           <div>
             <label className="text-white/70 text-sm font-medium block mb-1.5">Estado *</label>
             <select value={estadoEdit} onChange={(e) => setEstadoEdit(e.target.value)} className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
-              {ESTADOS.map((e) => <option key={e} value={e}>{e}</option>)}
+              {ESTADOS.map((e) => <option key={e} value={e}>{ESTADO_LABELS[e]}</option>)}
             </select>
           </div>
           <div className="flex gap-3">

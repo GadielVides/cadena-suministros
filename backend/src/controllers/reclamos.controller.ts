@@ -70,8 +70,9 @@ export const listarReclamos = async (
       pagina: safePagina,
       limite: safeLimite,
     });
-  } catch {
-    res.status(500).json({ ok: false, mensaje: 'Error al listar reclamos' });
+  } catch (error) {
+    console.error('Error in listarReclamos:', error);
+    res.status(500).json({ ok: false, mensaje: 'Error al listar reclamos', error: (error as Error).message });
   }
 };
 
@@ -108,8 +109,9 @@ export const obtenerReclamo = async (
     }
 
     res.json({ ok: true, data: { ...rows[0], codigo: codigoReclamo(rows[0].id_reclamo) } });
-  } catch {
-    res.status(500).json({ ok: false, mensaje: 'Error al obtener reclamo' });
+  } catch (error) {
+    console.error('Error in obtenerReclamo:', error);
+    res.status(500).json({ ok: false, mensaje: 'Error al obtener reclamo', error: (error as Error).message });
   }
 };
 
@@ -146,8 +148,9 @@ export const crearReclamo = async (
     );
 
     res.status(201).json({ ok: true, data: { ...rows[0], codigo: codigoReclamo(rows[0].id_reclamo) } });
-  } catch {
-    res.status(500).json({ ok: false, mensaje: 'Error al crear reclamo' });
+  } catch (error) {
+    console.error('Error in crearReclamo:', error);
+    res.status(500).json({ ok: false, mensaje: 'Error al crear reclamo', error: (error as Error).message });
   }
 };
 
@@ -186,7 +189,8 @@ export const actualizarEstadoReclamo = async (
     }
 
     res.json({ ok: true, data: { ...rows[0], codigo: codigoReclamo(rows[0].id_reclamo) } });
-  } catch {
-    res.status(500).json({ ok: false, mensaje: 'Error al actualizar reclamo' });
+  } catch (error) {
+    console.error('Error in actualizarEstadoReclamo:', error);
+    res.status(500).json({ ok: false, mensaje: 'Error al actualizar reclamo', error: (error as Error).message });
   }
 };
