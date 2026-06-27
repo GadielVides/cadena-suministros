@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet'
 import L from 'leaflet'
@@ -183,6 +183,7 @@ export function MapaGPSPage() {
 
   const [selectedRepartidorId, setSelectedRepartidorId] = useState<number | null>(null)
   const [activeCenter, setActiveCenter] = useState<[number, number] | null>(null)
+  const [autoFollow, setAutoFollow] = useState(false)
 
   // ── Estado del panel lateral ──────────────────────────────────────────────
   const [sidebarOpen, setSidebarOpen] = useState(true)
@@ -213,15 +214,14 @@ export function MapaGPSPage() {
     return () => { void supabase?.removeChannel(channel) }
   }, [queryClient])
 
-  // ── Hook de animación: detecta repartidores que se movieron ──────────────
-  usePositionAnimation(tracking, (item) => {
+  const onRepartidorMoved = useCallback((item: GPSItem) => {
     setMovedIds((prev) => {
       const next = new Set(prev)
       next.add(item.id_usuario)
       return next
     })
     // Si el repartidor seleccionado se movió, seguir su cámara suavemente
-    if (selectedRepartidorId === item.id_usuario) {
+    if (autoFollow && selectedRepartidorId === item.id_usuario) {
       const lat = toNullableNumber(item.latitud)
       const lng = toNullableNumber(item.longitud)
       if (lat !== null && lng !== null) {
@@ -236,7 +236,10 @@ export function MapaGPSPage() {
         return next
       })
     }, 1500)
-  })
+  }, [autoFollow, selectedRepartidorId])
+
+  // ── Hook de animación: detecta repartidores que se movieron ──────────────
+  usePositionAnimation(tracking, onRepartidorMoved)
 
   const { data: pedidos = [] } = useQuery<PedidoDestino[]>({
     queryKey: ['pedidos', 'mapa'],
@@ -431,7 +434,7 @@ export function MapaGPSPage() {
 
                 return (
                   <Marker
-                    key={`tracking-${p.id}`}
+                    key={`tracking-${p.id_usuario}`}
                     position={[lat, lon]}
                     icon={icon}
                     zIndexOffset={1000}
@@ -499,6 +502,20 @@ export function MapaGPSPage() {
             {/* Lista de repartidores — visible solo cuando está abierto */}
             {sidebarOpen && (
               <div className="flex-1 overflow-y-auto p-2 space-y-1.5 custom-scrollbar">
+                {tracking.length > 0 && (
+                  <div className="flex items-center gap-2 px-1.5 py-1 mb-1.5 border-b border-[var(--mapa-border)] pb-2">
+                    <input
+                      type="checkbox"
+                      id="auto-follow-gps"
+                      checked={autoFollow}
+                      onChange={(e) => setAutoFollow(e.target.checked)}
+                      className="rounded bg-white/5 border-white/20 text-purple-600 focus:ring-purple-500 focus:ring-offset-0 cursor-pointer"
+                    />
+                    <label htmlFor="auto-follow-gps" className="text-xs font-medium cursor-pointer select-none" style={{ color: 'var(--mapa-text-secondary)' }}>
+                      Auto-seguir repartidor seleccionado
+                    </label>
+                  </div>
+                )}
                 {tracking.length === 0 ? (
                   <p className="text-xs text-center py-8 italic" style={{ color: 'var(--mapa-text-muted)' }}>
                     Ningún repartidor activo
