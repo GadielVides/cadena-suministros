@@ -240,6 +240,17 @@ export const crearInventario = async (
 
     await client.query('BEGIN');
 
+    const checkExist = await client.query(
+      'SELECT id_inventario FROM inventario WHERE id_bodega = $1 AND id_producto = $2 FOR UPDATE',
+      [id_bodega, id_producto]
+    );
+
+    if (checkExist.rows.length > 0) {
+      await client.query('ROLLBACK');
+      res.status(400).json({ ok: false, mensaje: 'El producto ya está registrado en esta bodega' });
+      return;
+    }
+
     const { rows } = await client.query<InventarioRow>(
       `
       INSERT INTO inventario (

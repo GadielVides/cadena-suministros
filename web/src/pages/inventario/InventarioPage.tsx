@@ -172,12 +172,21 @@ export function InventarioPage() {
 
   const warning = useMemo(() => modal.editing ? 'La cantidad no se edita aqui. Solo se ajusta stock minimo/maximo.' : '', [modal.editing])
 
+  const productosDisponibles = useMemo(() => {
+    if (!form.id_bodega) return productos
+    const bodegaId = Number(form.id_bodega)
+    const yaRegistrados = new Set(
+      inventario.filter((i) => i.id_bodega === bodegaId).map((i) => i.id_producto)
+    )
+    return productos.filter((p) => !yaRegistrados.has(p.id_producto!))
+  }, [productos, inventario, form.id_bodega])
+
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
         <PageTitle title="Inventario" subtitle="Stock por bodega" />
         <GlassButton id="btn-nuevo-inventario" variant="primary" onClick={openCreate}>
-          <Plus size={15} strokeWidth={1.5} /> Nuevo registro
+          <Plus size={15} strokeWidth={1.5} /> Asociar Producto
         </GlassButton>
       </div>
 
@@ -247,12 +256,25 @@ export function InventarioPage() {
         )}
       />
 
-      <GlassModal open={modal.open} onClose={closeModal} title={modal.editing ? 'Editar inventario' : 'Nuevo inventario'}>
+      <GlassModal open={modal.open} onClose={closeModal} title={modal.editing ? 'Editar Stock' : 'Asociar Producto'}>
         <form onSubmit={(e) => { e.preventDefault(); save.mutate(form) }} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="text-white/70 text-sm font-medium block mb-1.5">Bodega *</label>
-              <select value={form.id_bodega} onChange={set('id_bodega')} disabled={!!modal.editing} required
+              <select value={form.id_bodega} onChange={(e) => {
+                const nextBodega = e.target.value;
+                setForm(f => {
+                  const nextForm = { ...f, id_bodega: nextBodega };
+                  if (!nextBodega) return nextForm;
+                  const yaRegistrados = new Set(
+                    inventario.filter(i => i.id_bodega === Number(nextBodega)).map(i => i.id_producto)
+                  );
+                  if (f.id_producto && yaRegistrados.has(Number(f.id_producto))) {
+                    nextForm.id_producto = '';
+                  }
+                  return nextForm;
+                });
+              }} disabled={!!modal.editing} required
                 className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none disabled:opacity-60">
               <option value="">Selecciona bodega</option>
                 {bodegas.map((b) => <option key={b.id_bodega} value={b.id_bodega}>{b.codigo ?? `BOD-${String(b.id_bodega).padStart(3, '0')}`} Â· {b.nombre}</option>)}
@@ -263,7 +285,7 @@ export function InventarioPage() {
               <select value={form.id_producto} onChange={set('id_producto')} disabled={!!modal.editing} required
                 className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none disabled:opacity-60">
                 <option value="">Selecciona producto</option>
-                {productos.map((p) => <option key={p.id_producto} value={p.id_producto}>{p.codigo ?? `PRD-${String(p.id_producto).padStart(5, '0')}`} Â· {p.nombre}</option>)}
+                {productosDisponibles.map((p) => <option key={p.id_producto} value={p.id_producto}>{p.codigo ?? `PRD-${String(p.id_producto).padStart(5, '0')}`} Â· {p.nombre}</option>)}
               </select>
             </div>
           </div>
@@ -284,7 +306,7 @@ export function InventarioPage() {
           <div className="flex gap-3 pt-1">
             <GlassButton type="button" variant="glass" className="flex-1" onClick={closeModal}>Cancelar</GlassButton>
             <GlassButton type="submit" variant="primary" className="flex-1" loading={save.isPending}>
-              {modal.editing ? 'Guardar cambios' : 'Crear registro'}
+              Guardar cambios
             </GlassButton>
           </div>
         </form>
