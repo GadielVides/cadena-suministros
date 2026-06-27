@@ -13,12 +13,12 @@ interface Vehiculo {
   placa: string
   marca: string
   modelo: string | null
-  anio: number | null
+  tipo: 'moto' | 'camion' | 'pickup' | 'furgon'
   activo: boolean
 }
 
-interface VehForm { placa: string; marca: string; modelo: string; anio: string }
-const EMPTY: VehForm = { placa: '', marca: '', modelo: '', anio: '' }
+interface VehForm { placa: string; marca: string; modelo: string; tipo: 'moto' | 'camion' | 'pickup' | 'furgon' | '' }
+const EMPTY: VehForm = { placa: '', marca: '', modelo: '', tipo: '' }
 
 export function VehiculosPage() {
   const qc = useQueryClient()
@@ -34,7 +34,7 @@ export function VehiculosPage() {
 
   const save = useMutation({
     mutationFn: (f: VehForm) => {
-      const payload = { placa: f.placa, marca: f.marca, modelo: f.modelo || undefined, anio: f.anio ? Number(f.anio) : undefined }
+      const payload = { placa: f.placa, marca: f.marca, modelo: f.modelo || undefined, tipo: f.tipo || undefined }
       return modal.editing
         ? api.put(`/vehiculos/${modal.editing.id_vehiculo}`, payload)
         : api.post('/vehiculos', payload)
@@ -51,7 +51,7 @@ export function VehiculosPage() {
 
   const openCreate = () => { setForm(EMPTY); setApiError(''); setModal({ open: true, editing: null }) }
   const openEdit   = (v: Vehiculo) => {
-    setForm({ placa: v.placa, marca: v.marca, modelo: v.modelo ?? '', anio: v.anio ? String(v.anio) : '' })
+    setForm({ placa: v.placa, marca: v.marca, modelo: v.modelo ?? '', tipo: v.tipo ?? '' })
     setApiError(''); setModal({ open: true, editing: v })
   }
   const closeModal = () => setModal({ open: false, editing: null })
@@ -78,15 +78,14 @@ export function VehiculosPage() {
     )},
     { key: 'marca',  label: 'Marca',  render: (r) => <span className="text-white/80">{r.marca}</span> },
     { key: 'modelo', label: 'Modelo', render: (r) => <span className="text-white/60">{r.modelo ?? '—'}</span> },
-    { key: 'anio',   label: 'Año',    render: (r) => <span className="text-white/60">{r.anio ?? '—'}</span> },
+    { key: 'tipo',   label: 'Tipo',   render: (r) => <span className="text-white/60 capitalize">{r.tipo}</span> },
     { key: 'activo', label: 'Estado', render: (r) => <StatusBadge activo={r.activo} /> },
   ]
 
-  const fields: { id: string; k: keyof VehForm; label: string; ph: string; req: boolean; type: string }[] = [
-    { id: 'input-veh-placa',  k: 'placa',  label: 'Placa *', ph: 'P123ABC', req: true,  type: 'text'   },
-    { id: 'input-veh-marca',  k: 'marca',  label: 'Marca *', ph: 'Toyota',  req: true,  type: 'text'   },
-    { id: 'input-veh-modelo', k: 'modelo', label: 'Modelo',  ph: 'Hilux',   req: false, type: 'text'   },
-    { id: 'input-veh-anio',   k: 'anio',   label: 'Año',     ph: '2024',    req: false, type: 'number' },
+  const fields = [
+    { id: 'input-veh-placa',  k: 'placa' as const,  label: 'Placa *', ph: 'P123ABC', req: true  },
+    { id: 'input-veh-marca',  k: 'marca' as const,  label: 'Marca *', ph: 'Toyota',  req: true  },
+    { id: 'input-veh-modelo', k: 'modelo' as const, label: 'Modelo',  ph: 'Hilux',   req: false },
   ]
 
   return (
@@ -118,13 +117,24 @@ export function VehiculosPage() {
       <GlassModal open={modal.open} onClose={closeModal} title={modal.editing ? 'Editar vehículo' : 'Nuevo vehículo'}>
         <form onSubmit={(e) => { e.preventDefault(); save.mutate(form) }} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            {fields.map(({ id, k, label, ph, req, type }) => (
+            {fields.map(({ id, k, label, ph, req }) => (
               <div key={k}>
                 <label className="text-white/70 text-sm font-medium block mb-1.5">{label}</label>
-                <input id={id} value={form[k]} onChange={set(k)} required={req} placeholder={ph} type={type}
+                <input id={id} value={form[k]} onChange={set(k)} required={req} placeholder={ph} type="text"
                   className="w-full glass-btn text-white placeholder:text-white/30 px-3 py-2.5 text-sm outline-none focus:border-[#6A11CB]/60" />
               </div>
             ))}
+            <div>
+              <label className="text-white/70 text-sm font-medium block mb-1.5">Tipo *</label>
+              <select id="input-veh-tipo" value={form.tipo} onChange={(e) => setForm(f => ({ ...f, tipo: e.target.value as any }))} required
+                className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none focus:border-[#6A11CB]/60">
+                <option value="" disabled>Seleccionar tipo</option>
+                <option value="moto">Moto</option>
+                <option value="camion">Camión</option>
+                <option value="pickup">Pickup</option>
+                <option value="furgon">Furgón</option>
+              </select>
+            </div>
           </div>
           {apiError && <p className="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">{apiError}</p>}
           <div className="flex gap-3 pt-1">

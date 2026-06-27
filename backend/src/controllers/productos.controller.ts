@@ -1,5 +1,5 @@
-import { Request, Response } from 'express';
 import pool from '../db/pool';
+import { Request, Response } from 'express';
 import { codigoProducto } from '../utils/nomenclatura';
 
 interface ProductoRow {
@@ -110,9 +110,15 @@ export const crearProducto = async (
       return;
     }
 
+    const seqResult = await pool.query<{ nextval: string }>("SELECT nextval('productos_id_producto_seq') AS nextval");
+    const nextId = Number(seqResult.rows[0].nextval);
+    const codigo = codigoProducto(nextId);
+
     const { rows } = await pool.query<ProductoRow>(
       `
       INSERT INTO productos (
+        id_producto,
+        codigo,
         nombre,
         descripcion,
         precio_venta,
@@ -120,10 +126,10 @@ export const crearProducto = async (
         id_categoria,
         activo
       )
-      VALUES ($1, $2, $3, $4, $5, true)
-      RETURNING id_producto, nombre, descripcion, precio_venta, precio_costo, id_categoria, activo
+      VALUES ($1, $2, $3, $4, $5, $6, $7, true)
+      RETURNING id_producto, codigo, nombre, descripcion, precio_venta, precio_costo, id_categoria, activo
       `,
-      [nombre, descripcion ?? null, precio_venta, precio_costo, id_categoria]
+      [nextId, codigo, nombre, descripcion ?? null, precio_venta, precio_costo, id_categoria]
     );
 
     res.status(201).json({ ok: true, data: { ...rows[0], codigo: codigoProducto(rows[0].id_producto) } });
