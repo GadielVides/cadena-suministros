@@ -200,6 +200,7 @@ export function MapaGPSPage() {
   })
 
   useEffect(() => {
+    if (!supabase) return
     const channel = supabase
       .channel('tracking-gps-realtime')
       .on(

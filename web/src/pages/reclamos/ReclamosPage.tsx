@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, AlertCircle, Pencil } from 'lucide-react'
 import { PageTitle } from '../../components/ui/PageTitle'
@@ -34,6 +34,7 @@ export function ReclamosPage() {
   const [estadoEdit, setEstadoEdit] = useState('')
   const [apiError, setApiError] = useState('')
   const [form, setForm] = useState({ id_pedido: '', id_cliente: '', tipo: 'otro', descripcion: '' })
+
 
   const { data: res, isLoading, error } = useQuery<{ data: Reclamo[]; total: number; limite: number }>({
     queryKey: ['reclamos', page],
@@ -132,14 +133,14 @@ export function ReclamosPage() {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="text-white/70 text-sm font-medium block mb-1.5">Pedido *</label>
-              <select value={form.id_pedido} onChange={(e) => setForm((f) => ({ ...f, id_pedido: e.target.value }))} required className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
+              <select value={form.id_pedido} onChange={(e) => { const pid = e.target.value; setForm((f) => ({ ...f, id_pedido: pid })); const selected = pedidos.find(p => p.id_pedido === Number(pid)); if (selected && selected.id_cliente) { setForm((f) => ({ ...f, id_cliente: selected.id_cliente!.toString() })); } else { setForm((f) => ({ ...f, id_cliente: '' })); } }} required className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
                 <option value="">Selecciona pedido</option>
                 {pedidos.map((p) => <option key={p.id_pedido} value={p.id_pedido}>{p.codigo ?? 'Pedido'}</option>)}
               </select>
             </div>
             <div>
               <label className="text-white/70 text-sm font-medium block mb-1.5">Cliente *</label>
-              <select value={form.id_cliente} onChange={(e) => setForm((f) => ({ ...f, id_cliente: e.target.value }))} required className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
+              <select value={form.id_cliente} onChange={(e) => setForm((f) => ({ ...f, id_cliente: e.target.value }))} required disabled className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
                 <option value="">Selecciona cliente</option>
                 {clientes.map((c) => <option key={c.id_cliente} value={c.id_cliente}>{c.nombre} {c.apellido}</option>)}
               </select>
@@ -148,7 +149,11 @@ export function ReclamosPage() {
           <div>
             <label className="text-white/70 text-sm font-medium block mb-1.5">Tipo *</label>
             <select value={form.tipo} onChange={(e) => setForm((f) => ({ ...f, tipo: e.target.value }))} className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
-              {TIPOS.map((t) => <option key={t} value={t}>{t}</option>)}
+              {TIPOS.map((t) => (
+                  <option key={t} value={t}>
+                    {t.replace('_', ' ').replace('danado', 'dañado')}
+                  </option>
+                ))}
             </select>
           </div>
           <div>
