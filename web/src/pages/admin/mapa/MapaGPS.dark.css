@@ -1,3 +1,38 @@
+/* ── Theme tokens for MapaGPS (dark = default, .light override) ── */
+:root {
+  --mapa-text-primary:    rgba(255,255,255,1);
+  --mapa-text-secondary:  rgba(255,255,255,0.55);
+  --mapa-text-muted:      rgba(255,255,255,0.40);
+  --mapa-surface-1:       #141136;
+  --mapa-surface-2:       #1a1640;
+  --mapa-border:          rgba(255,255,255,0.08);
+  --mapa-border-strong:   rgba(255,255,255,0.18);
+  --mapa-accent-bg:       rgba(139,92,246,0.15);
+  --mapa-accent-text:     #c4b5fd;
+  --mapa-card-bg:         rgba(255,255,255,0.04);
+  --mapa-card-selected:   rgba(139,92,246,0.12);
+  --mapa-card-border-sel: rgba(167,139,250,0.35);
+  --mapa-offline:         rgba(255,255,255,0.15);
+  --mapa-offline-text:    rgba(255,255,255,0.40);
+}
+
+.light {
+  --mapa-text-primary:    #1e1b4b;
+  --mapa-text-secondary:  #4b4980;
+  --mapa-text-muted:      #7c7aaa;
+  --mapa-surface-1:       rgba(240,238,255,0.85);
+  --mapa-surface-2:       rgba(230,228,255,0.92);
+  --mapa-border:          rgba(106,17,203,0.12);
+  --mapa-border-strong:   rgba(106,17,203,0.25);
+  --mapa-accent-bg:       rgba(106,17,203,0.10);
+  --mapa-accent-text:     #6a11cb;
+  --mapa-card-bg:         rgba(255,255,255,0.60);
+  --mapa-card-selected:   rgba(106,17,203,0.08);
+  --mapa-card-border-sel: rgba(106,17,203,0.30);
+  --mapa-offline:         rgba(0,0,0,0.08);
+  --mapa-offline-text:    #7c7aaa;
+}
+
 /* ── Leaflet Dark Mode Style overrides (Solid dark surface matching Design System) ── */
 
 .dark .leaflet-popup-content-wrapper {

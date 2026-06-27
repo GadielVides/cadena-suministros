@@ -326,17 +326,17 @@ export function MapaGPSPage() {
       <div className="glass-card !p-2 overflow-hidden">
         <div className="mb-3 flex items-center justify-between px-1">
           <div>
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Tracking + destinos + clientes</h2>
-            <p className="text-xs text-[var(--text-muted)]">Repartidores en vivo, entregas y clientes con ubicación registrada.</p>
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--mapa-text-primary)' }}>Tracking + destinos + clientes</h2>
+            <p className="text-xs" style={{ color: 'var(--mapa-text-muted)' }}>Repartidores en vivo, entregas y clientes con ubicación registrada.</p>
           </div>
-          <div className="text-right text-xs text-[var(--text-muted)]">
+          <div className="text-right text-xs" style={{ color: 'var(--mapa-text-muted)' }}>
             <p>{tracking.length} repartidores</p>
             <p>{destinos.length} destinos</p>
             <p>{clientesConUbicacion.length} clientes</p>
           </div>
         </div>
 
-        <div className="flex h-[68vh] w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-1)] backdrop-blur-md">
+        <div className="flex h-[68vh] w-full overflow-hidden rounded-2xl backdrop-blur-md" style={{ border: '1px solid var(--mapa-border)', background: 'var(--mapa-surface-1)' }}>
           {/* Map area */}
           <div className="flex-1 h-full relative">
             <MapContainer
@@ -470,18 +470,18 @@ export function MapaGPSPage() {
 
           {/* ── Sidebar ───────────────────────────────────────────────────── */}
           <div
-            className="h-full flex flex-col border-l border-[var(--border)] bg-[var(--surface-2)] transition-all duration-300 overflow-hidden"
-            style={{ width: sidebarOpen ? '20rem' : '2.75rem', minWidth: sidebarOpen ? '20rem' : '2.75rem' }}
+            className="h-full flex flex-col transition-all duration-300 overflow-hidden"
+            style={{ borderLeft: '1px solid var(--mapa-border)', background: 'var(--mapa-surface-2)', width: sidebarOpen ? '20rem' : '2.75rem', minWidth: sidebarOpen ? '20rem' : '2.75rem' }}
           >
             {/* Header del sidebar */}
-            <div className="flex items-center justify-between px-3 py-2.5 border-b border-[var(--border)] flex-shrink-0">
+            <div className="flex items-center justify-between px-3 py-2.5 flex-shrink-0" style={{ borderBottom: '1px solid var(--mapa-border)' }}>
               {sidebarOpen && (
                 <div className="flex items-center gap-2 min-w-0">
-                  <h3 className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                  <h3 className="text-sm font-semibold truncate" style={{ color: 'var(--mapa-text-primary)' }}>
                     Repartidores Activos
                   </h3>
                   {tracking.length > 0 && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[var(--bg-accent)] text-[var(--text-accent)] flex-shrink-0">
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0" style={{ background: 'var(--mapa-accent-bg)', color: 'var(--mapa-accent-text)' }}>
                       {tracking.length}
                     </span>
                   )}
@@ -489,7 +489,7 @@ export function MapaGPSPage() {
               )}
               <button
                 onClick={() => setSidebarOpen((v) => !v)}
-                className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-1)] transition-colors flex-shrink-0"
+                className="p-1 rounded-lg transition-colors flex-shrink-0" style={{ color: 'var(--mapa-text-muted)' }}
                 title={sidebarOpen ? 'Colapsar panel' : 'Expandir panel'}
               >
                 {sidebarOpen ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
@@ -500,7 +500,7 @@ export function MapaGPSPage() {
             {sidebarOpen && (
               <div className="flex-1 overflow-y-auto p-2 space-y-1.5 custom-scrollbar">
                 {tracking.length === 0 ? (
-                  <p className="text-xs text-[var(--text-muted)] text-center py-8 italic">
+                  <p className="text-xs text-center py-8 italic" style={{ color: 'var(--mapa-text-muted)' }}>
                     Ningún repartidor activo
                   </p>
                 ) : (
@@ -514,13 +514,13 @@ export function MapaGPSPage() {
                     const estado = p.estado_disponibilidad ?? (p.id_logistica ? 'ocupado' : 'disponible')
 
                     let estadoLabel = 'Disponible'
-                    let estadoCls = 'bg-green-500/15 text-green-700 dark:text-green-300'
+                    let estadoCls = 'bg-green-500/15 text-green-300'
                     if (estado === 'ocupado') {
                       estadoLabel = 'Ocupado'
-                      estadoCls = 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
+                      estadoCls = 'bg-orange-500/15 text-orange-300'
                     } else if (estado === 'offline') {
                       estadoLabel = 'Offline'
-                      estadoCls = 'bg-[var(--surface-0)] text-[var(--text-muted)]'
+                      estadoCls = 'bg-white/10 text-white/50'
                     }
 
                     return (
@@ -537,12 +537,12 @@ export function MapaGPSPage() {
                         }}
                         className={[
                           'w-full text-left p-2.5 rounded-xl border transition-all duration-200 flex flex-col gap-1.5',
-                          // Pulso de actualización de posición
                           hasMoved ? 'ring-2 ring-emerald-400/40' : '',
-                          isSelected
-                            ? 'bg-[var(--bg-accent)] border-[var(--border-accent)] shadow-sm'
-                            : 'bg-[var(--surface-1)] border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-2)]',
                         ].join(' ')}
+                        style={{
+                          background: isSelected ? 'var(--mapa-card-selected)' : 'var(--mapa-card-bg)',
+                          border: `1px solid ${isSelected ? 'var(--mapa-card-border-sel)' : 'var(--mapa-border)'}`,
+                        }}
                       >
                         {/* Nombre + estado */}
                         <div className="flex items-center justify-between gap-2">
@@ -553,7 +553,7 @@ export function MapaGPSPage() {
                               estado === 'ocupado' ? 'bg-orange-400' :
                               'bg-[var(--text-muted)]'
                             }`} />
-                            <span className={`font-semibold text-xs truncate ${isSelected ? 'text-[var(--text-accent)]' : 'text-[var(--text-primary)]'}`}>
+                            <span className="font-semibold text-xs truncate" style={{ color: isSelected ? 'var(--mapa-accent-text)' : 'var(--mapa-text-primary)' }}>
                               {p.usuario_nombre} {p.usuario_apellido}
                             </span>
                           </div>
@@ -563,13 +563,13 @@ export function MapaGPSPage() {
                         </div>
 
                         {/* Métricas */}
-                        <div className="flex items-center justify-between text-[11px] font-mono text-[var(--text-secondary)]">
+                        <div className="flex items-center justify-between text-[11px] font-mono" style={{ color: 'var(--mapa-text-secondary)' }}>
                           <span>🔋 {battery}</span>
                           <span>⚡ {speed}</span>
                         </div>
 
                         {/* Última actualización */}
-                        <p className="text-[10px] text-[var(--text-muted)] leading-none">
+                        <p className="text-[10px] leading-none" style={{ color: 'var(--mapa-text-muted)' }}>
                           {formatTimeAgo(p.updated_at)}
                           {hasMoved && (
                             <span className="ml-1.5 text-emerald-600 dark:text-emerald-400 font-medium">
@@ -609,11 +609,11 @@ export function MapaGPSPage() {
                         'w-7 h-7 rounded-full border-2 transition-all',
                         hasMoved ? 'ring-2 ring-emerald-400/40' : '',
                         isSelected
-                          ? 'border-[var(--border-accent)] scale-110'
-                          : 'border-[var(--border)] hover:border-[var(--border-strong)]',
+                          ? 'border-purple-400/50 scale-110'
+                          : 'border-white/20 hover:border-white/40',
                         estado === 'disponible' ? 'bg-green-500' :
                         estado === 'ocupado' ? 'bg-orange-400' :
-                        'bg-[var(--text-muted)]',
+                        'bg-gray-500',
                       ].join(' ')}
                     />
                   )
