@@ -29,11 +29,11 @@ const ALL_MENU = [
   { key: 'compras', label: 'Compras', icon: ShoppingCart, path: '/compras' },
   { key: 'clientes', label: 'Clientes', icon: UserCheck, path: '/clientes' },
   { key: 'ventas', label: 'Ventas', icon: Receipt, path: '/ventas' },
+  { key: 'entregas', label: 'Entregas', icon: PackageOpen, path: '/entregas' },
   { key: 'pedidos', label: 'Pedidos', icon: PackageCheck, path: '/pedidos' },
   { key: 'logistica', label: 'Logistica', icon: Route, path: '/logistica' },
-  { key: 'entregas', label: 'Entregas', icon: PackageOpen, path: '/entregas' },
-  { key: 'mapa', label: 'Mapa GPS', icon: MapPin, path: '/mapa' },
   { key: 'tracking', label: 'Tracking', icon: Activity, path: '/tracking' },
+  { key: 'mapa', label: 'Mapa GPS', icon: MapPin, path: '/mapa' },
   { key: 'reclamos', label: 'Reclamos', icon: AlertCircle, path: '/reclamos' },
   { key: 'configuracion', label: 'Configuracion', icon: Settings, path: '/configuracion' },
 ]
