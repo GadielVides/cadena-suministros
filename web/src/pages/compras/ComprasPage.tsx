@@ -332,25 +332,25 @@ export function ComprasPage() {
 
   const getTipoCompraLabel = (tipo: Compra['tipo_compra']) => {
     if (tipo === 'local') return 'Local'
-    return tipo === 'importacion_aerea' ? 'ImportaciÃ³n aÃ©rea' : 'ImportaciÃ³n marÃ­tima'
+    return tipo === 'importacion_aerea' ? 'Importación aérea' : 'Importación marítima'
   }
 
   const getTipoDocumentoLabel = (tipo: Compra['tipo_documento']) => {
-    return tipo === 'fcf' ? 'Factura Consumidor Final' : 'CrÃ©dito Fiscal'
+    return tipo === 'fcf' ? 'Factura Consumidor Final' : 'Crédito Fiscal'
   }
 
   const getCondicionPagoLabel = (condicion: Compra['condicion_pago']) => {
-    return condicion === 'credito' ? 'CrÃ©dito' : 'Contado'
+    return condicion === 'credito' ? 'Crédito' : 'Contado'
   }
 
   const getTerminosCreditoLabel = (terminos: Compra['terminos_credito']) => {
     switch (terminos) {
       case 'credito_30_dias':
-        return 'CrÃ©dito 30 dÃ­as'
+        return 'Crédito 30 días'
       case 'credito_60_dias':
-        return 'CrÃ©dito 60 dÃ­as'
+        return 'Crédito 60 días'
       case 'credito_90_dias':
-        return 'CrÃ©dito 90 dÃ­as'
+        return 'Crédito 90 días'
       default:
         return '—'
     }
@@ -383,7 +383,7 @@ export function ComprasPage() {
     { key: 'tipo_compra', label: 'Tipo de compra', render: (r) => <span className="text-white/70">{getTipoCompraLabel(r.tipo_compra)}</span> },
     { key: 'estado', label: 'Estado', render: (r) => getEstadoBadge(r.estado) },
     { key: 'condicion_pago', label: 'Condición de pago', render: (r) => <span className="text-white/70">{getCondicionPagoLabel(r.condicion_pago)}</span> },
-    { key: 'terminos_credito', label: 'Términos del crÃ©dito', render: (r) => <span className="text-white/70">{getTerminosCreditoLabel(r.terminos_credito)}</span> },
+    { key: 'terminos_credito', label: 'Términos del crédito', render: (r) => <span className="text-white/70">{getTerminosCreditoLabel(r.terminos_credito)}</span> },
   ]
 
   return (
@@ -446,8 +446,8 @@ export function ComprasPage() {
               onClick={() => openCreateForType('importacion')}
               className="glass-card !p-4 text-left hover:ring-1 hover:ring-[#A29BFE] transition"
             >
-              <p className="text-white font-medium">Compra de ImportaciÃ³n</p>
-              <p className="text-white/60 text-sm mt-1">Elige aÃ©rea o marÃ­tima dentro de la compra y el correlativo se comparte.</p>
+              <p className="text-white font-medium">Compra de Importación</p>
+              <p className="text-white/60 text-sm mt-1">Elige aérea o marítima dentro de la compra y el correlativo se comparte.</p>
             </button>
           </div>
           <div className="flex justify-end">
@@ -460,22 +460,22 @@ export function ComprasPage() {
         <form onSubmit={(e) => {
           e.preventDefault()
           if (form.condicion_pago === 'credito' && !form.terminos_credito) {
-            setApiError('Selecciona los tÃ©rminos del crÃ©dito')
+            setApiError('Selecciona los términos del crédito')
             setCreditTermsOpen(true)
             return
           }
           if (form.tipo_compra !== 'local') {
             const tipoDesdeNumero = inferTipoImportacion(form.numero_importacion)
             if (!tipoDesdeNumero) {
-              setApiError('Ingresa el nÃºmero de compra con prefijo RET o RTA')
+              setApiError('Ingresa el número de compra con prefijo RET o RTA')
               return
             }
 
             if (tipoDesdeNumero !== form.tipo_compra) {
               setApiError(
                 form.tipo_compra === 'importacion_aerea'
-                  ? 'El nÃºmero de compra debe iniciar con RTA'
-                  : 'El nÃºmero de compra debe iniciar con RET'
+                  ? 'El número de compra debe iniciar con RTA'
+                  : 'El número de compra debe iniciar con RET'
               )
               return
             }
@@ -515,7 +515,7 @@ export function ComprasPage() {
               <select value={form.estado} onChange={setMain('estado')} className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none">
                 <option value="solicitado">Solicitado</option>
                 <option value="pendiente">Pendiente</option>
-                <option value="en_transito">En trÃ¡nsito</option>
+                <option value="en_transito">En tránsito</option>
                 <option value="recibida">Recibido</option>
               </select>
             </div>
@@ -537,7 +537,7 @@ export function ComprasPage() {
                 className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none"
               >
                 <option value="contado">Contado</option>
-                <option value="credito">CrÃ©dito</option>
+                <option value="credito">Crédito</option>
               </select>
             </div>
           </div>
@@ -560,14 +560,14 @@ export function ComprasPage() {
             <div>
               {form.tipo_compra !== 'local' && (
                 <div className="mb-4">
-                  <label className="text-white/70 text-sm font-medium block mb-1.5">Tipo de importaciÃ³n *</label>
+                  <label className="text-white/70 text-sm font-medium block mb-1.5">Tipo de importación *</label>
                   <select
                     value={form.tipo_compra}
                     onChange={(e) => setTipoImportacion(e.target.value as Exclude<Compra['tipo_compra'], 'local'>)}
                     className="w-full glass-btn text-white bg-[#0F0C29] px-3 py-2.5 text-sm outline-none"
                   >
-                    <option value="importacion_aerea">AÃ©rea</option>
-                    <option value="importacion_maritima">MarÃ­tima</option>
+                    <option value="importacion_aerea">Aérea</option>
+                    <option value="importacion_maritima">Marítima</option>
                   </select>
                 </div>
               )}
@@ -607,14 +607,14 @@ export function ComprasPage() {
                 </div>
               </div>
               <div>
-                <label className="text-white/70 text-sm font-medium block mb-1.5">Sello de recepciÃ³n</label>
+                <label className="text-white/70 text-sm font-medium block mb-1.5">Sello de recepción</label>
                 <input value={form.sello_recepcion} onChange={setMain('sello_recepcion')} className="w-full glass-btn text-white px-3 py-2.5 text-sm outline-none" placeholder="Opcional" />
               </div>
             </div>
           ) : (
             <div className="glass-card !p-4">
               <p className="text-white/70 text-sm">
-                El nÃºmero de importaciÃ³n usa un correlativo compartido entre aÃ©rea y marÃ­tima.
+                El número de importación usa un correlativo compartido entre aérea y marítima.
               </p>
             </div>
           )}
@@ -671,15 +671,15 @@ export function ComprasPage() {
           setCreditTermsOpen(false)
           setForm((f) => ({ ...f, condicion_pago: 'contado', terminos_credito: null }))
         }}
-        title="Términos del CrÃ©dito"
+        title="Términos del Crédito"
       >
         <div className="space-y-3">
-          <p className="text-white/70 text-sm">Selecciona el plazo de crÃ©dito para esta compra.</p>
+          <p className="text-white/70 text-sm">Selecciona el plazo de crédito para esta compra.</p>
           <div className="grid grid-cols-3 gap-3">
             {[
-              ['credito_30_dias', 'CrÃ©dito 30 dÃ­as'],
-              ['credito_60_dias', 'CrÃ©dito 60 dÃ­as'],
-              ['credito_90_dias', 'CrÃ©dito 90 dÃ­as'],
+              ['credito_30_dias', 'Crédito 30 días'],
+              ['credito_60_dias', 'Crédito 60 días'],
+              ['credito_90_dias', 'Crédito 90 días'],
             ].map(([value, label]) => (
               <button
                 key={value}
@@ -719,7 +719,7 @@ export function ComprasPage() {
               <p className="text-white/70">Tipo: <span className="text-white">{getTipoCompraLabel(detalleCompra.tipo_compra)}</span></p>
               <p className="text-white/70">Tipo de documento: <span className="text-white">{getTipoDocumentoLabel(detalleCompra.tipo_documento)}</span></p>
               <p className="text-white/70">Condición de pago: <span className="text-white">{getCondicionPagoLabel(detalleCompra.condicion_pago)}</span></p>
-              <p className="text-white/70">Términos del crÃ©dito: <span className="text-white">{getTerminosCreditoLabel(detalleCompra.terminos_credito)}</span></p>
+              <p className="text-white/70">Términos del crédito: <span className="text-white">{getTerminosCreditoLabel(detalleCompra.terminos_credito)}</span></p>
               <p className="text-white/70">Número de documento: <span className="text-white font-mono">{getNumeroDocumento(detalleCompra)}</span></p>
               <p className="text-white/70">Fecha: <span className="text-white">{detalleCompra.fecha ? new Date(detalleCompra.fecha).toLocaleDateString() : '—'}</span></p>
               <p className="text-white/70">Total: <span className="text-white font-semibold">${Number(detalleCompra.total).toFixed(2)}</span></p>
@@ -729,9 +729,9 @@ export function ComprasPage() {
               <div className="glass-card !p-4">
                 <p className="mb-3 text-white font-medium">DTE</p>
                 <div className="space-y-2">
-                  <p className="text-white/70">CÃ³digo de generaciÃ³n: <span className="text-white">{detalleCompra.codigo_generacion ?? '—'}</span></p>
+                  <p className="text-white/70">Código de generación: <span className="text-white">{detalleCompra.codigo_generacion ?? '—'}</span></p>
                   <p className="text-white/70">Número de control: <span className="text-white">{detalleCompra.numero_control ?? '—'}</span></p>
-                  <p className="text-white/70">Sello de recepciÃ³n: <span className="text-white break-all">{detalleCompra.sello_recepcion ?? '—'}</span></p>
+                  <p className="text-white/70">Sello de recepción: <span className="text-white break-all">{detalleCompra.sello_recepcion ?? '—'}</span></p>
                 </div>
               </div>
             )}
