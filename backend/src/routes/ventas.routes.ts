@@ -164,6 +164,6 @@ router.get('/', verificarToken, verificarRol(1, 2), listarVentas);
 router.get('/:id', verificarToken, verificarRol(1, 2), obtenerVenta);
 router.post('/', verificarToken, verificarRol(1, 2), crearVenta);
 router.put('/:id/completar', verificarToken, verificarRol(1, 2), completarVenta);
-router.put('/:id/cancelar', verificarToken, verificarRol(1), cancelarVenta);
+router.put('/:id/cancelar', verificarToken, verificarRol(1, 2), cancelarVenta);
 
 export default router;
