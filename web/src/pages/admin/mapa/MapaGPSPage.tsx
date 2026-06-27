@@ -210,7 +210,7 @@ export function MapaGPSPage() {
       )
       .subscribe()
 
-    return () => { void supabase.removeChannel(channel) }
+    return () => { void supabase?.removeChannel(channel) }
   }, [queryClient])
 
   // ── Hook de animación: detecta repartidores que se movieron ──────────────
