@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
 
 import '../../../models/logistica_model.dart';
+import '../aurora/aurora_components.dart';
 import 'timeline_item.dart';
 
 class TimelineList extends StatelessWidget {
   const TimelineList({
     required this.entregas,
     required this.isLoading,
+    this.hasMore = false,
+    this.onLoadMore,
     super.key,
   });
 
   final List<LogisticaModel> entregas;
   final bool isLoading;
+  final bool hasMore;
+  final VoidCallback? onLoadMore;
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +58,7 @@ class TimelineList extends StatelessWidget {
             final entrega = entregas[index];
             return TimelineItem(
               entrega: entrega,
-              isLast: index == entregas.length - 1,
+              isLast: index == entregas.length - 1 && !hasMore,
             );
           },
         ),
@@ -62,6 +67,17 @@ class TimelineList extends StatelessWidget {
             padding: EdgeInsets.symmetric(vertical: 16),
             child: Center(
               child: CircularProgressIndicator(color: Color(0xFF4A9EFF)),
+            ),
+          ),
+        if (hasMore && !isLoading)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Center(
+              child: AuroraButton(
+                label: 'Cargar más',
+                icon: Icons.expand_more_rounded,
+                onPressed: onLoadMore,
+              ),
             ),
           ),
       ],

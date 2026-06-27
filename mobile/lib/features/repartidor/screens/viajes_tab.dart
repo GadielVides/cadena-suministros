@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:lottie/lottie.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -13,10 +13,14 @@ import '../../../services/viajes_service.dart';
 class ViajesTab extends StatefulWidget {
   const ViajesTab({
     required this.currentUserId,
+    this.refreshNotifier,
+    this.onDeliveriesChanged,
     super.key,
   });
 
   final int currentUserId;
+  final ValueNotifier<int>? refreshNotifier;
+  final VoidCallback? onDeliveriesChanged;
 
   @override
   State<ViajesTab> createState() => _ViajesTabState();
@@ -84,6 +88,8 @@ class _ViajesTabState extends State<ViajesTab>
     _loadViewPreference();
     _reloadDeliveries();
 
+    widget.refreshNotifier?.addListener(_onRefreshNotified);
+
     _pollTimer = Timer.periodic(_pollInterval, (_) {
       _reloadDeliveries(silent: true);
     });
@@ -101,11 +107,16 @@ class _ViajesTabState extends State<ViajesTab>
 
   @override
   void dispose() {
+    widget.refreshNotifier?.removeListener(_onRefreshNotified);
     WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
     _scrollController.dispose();
     _morphController.dispose();
     super.dispose();
+  }
+
+  void _onRefreshNotified() {
+    _reloadDeliveries(silent: true);
   }
 
   Future<void> _loadViewPreference() async {
@@ -155,6 +166,18 @@ class _ViajesTabState extends State<ViajesTab>
       final nextCount = deliveries.length;
       final countChanged = nextCount != _lastKnownCount;
 
+      bool stateChanged = false;
+      if (_deliveries.length == deliveries.length) {
+        for (int i = 0; i < deliveries.length; i++) {
+          if (_deliveries[i].estado != deliveries[i].estado) {
+            stateChanged = true;
+            break;
+          }
+        }
+      } else {
+        stateChanged = true;
+      }
+
       setState(() {
         _deliveries = deliveries;
         _lastKnownCount = nextCount;
@@ -166,6 +189,10 @@ class _ViajesTabState extends State<ViajesTab>
           _pendingFocusDeliveryId = _highlightedDeliveryId;
         }
       });
+
+      if (stateChanged) {
+        widget.onDeliveriesChanged?.call();
+      }
 
       if (countChanged && deliveries.isNotEmpty) {
         _autoClearHighlight(deliveries.first.idLogistica.toString());
@@ -300,6 +327,7 @@ class _ViajesTabState extends State<ViajesTab>
 
     if (started && mounted) {
       await _reloadDeliveries();
+      widget.onDeliveriesChanged?.call();
     }
   }
 
@@ -340,7 +368,7 @@ class _ViajesTabState extends State<ViajesTab>
           children: [
             AuroraSectionTitle(
               title: 'Viajes',
-              subtitle: 'Entregas activas sincronizadas con el backend',
+              subtitle: 'Aquí verás todas las entregas activas asignadas a ti.',
               trailing: AuroraButton(
                 label: 'Actualizar',
                 icon: Icons.refresh_rounded,
@@ -357,7 +385,6 @@ class _ViajesTabState extends State<ViajesTab>
               _ViajesEmptyState(
                 message: _errorMessage,
                 isServerError: _errorCode == 500,
-                onRetry: _reloadDeliveries,
               )
             else ...[
               _CompactMetricsGrid(
@@ -435,6 +462,7 @@ class _ViajesTabState extends State<ViajesTab>
   }
 
   Widget _buildListView() {
+    final hayEntregaEnRuta = _deliveries.any((e) => e.estado.toLowerCase() == 'en_camino');
     return Column(
       children: _deliveries
           .map(
@@ -447,6 +475,7 @@ class _ViajesTabState extends State<ViajesTab>
                 statusLabel: _statusLabel(delivery),
                 statusColor: _statusColor(delivery),
                 onStartRoute: () => _startRoute(delivery),
+                hayEntregaEnRuta: hayEntregaEnRuta,
               ),
             ),
           )
@@ -455,6 +484,7 @@ class _ViajesTabState extends State<ViajesTab>
   }
 
   Widget _buildGridView() {
+    final hayEntregaEnRuta = _deliveries.any((e) => e.estado.toLowerCase() == 'en_camino');
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -474,6 +504,7 @@ class _ViajesTabState extends State<ViajesTab>
           statusLabel: _statusLabel(delivery),
           statusColor: _statusColor(delivery),
           onStartRoute: () => _startRoute(delivery),
+          hayEntregaEnRuta: hayEntregaEnRuta,
         );
       },
     );
@@ -777,12 +808,10 @@ class _ViajesEmptyState extends StatelessWidget {
   const _ViajesEmptyState({
     this.message,
     this.isServerError = false,
-    this.onRetry,
   });
 
   final String? message;
   final bool isServerError;
-  final Future<void> Function()? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -799,13 +828,19 @@ class _ViajesEmptyState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AuroraInsetIcon(
-                icon: hasError
-                    ? Icons.cloud_off_rounded
-                    : Icons.local_shipping_outlined,
-                size: 62,
-                color: hasError ? Colors.redAccent : AuroraPalette.lavender,
-              ),
+              if (hasError)
+                const AuroraInsetIcon(
+                  icon: Icons.cloud_off_rounded,
+                  size: 62,
+                  color: Colors.redAccent,
+                )
+              else
+                Lottie.asset(
+                  'assets/animations/sin_entregas.json',
+                  width: 160,
+                  height: 160,
+                  fit: BoxFit.contain,
+                ),
               const SizedBox(height: 14),
               Text(
                 hasError
@@ -826,7 +861,7 @@ class _ViajesEmptyState extends StatelessWidget {
                     ? (isServerError
                         ? 'El servidor devolvió un error 500. Reintenta cuando esté disponible.'
                         : message!)
-                    : 'Cuando el admin asigne una nueva logística, aparecerá aquí automáticamente sin cerrar la app.',
+                    : 'Cuando se te asigne una nueva entrega aparecerá aquí automáticamente sin cerrar la app.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12,
@@ -836,15 +871,6 @@ class _ViajesEmptyState extends StatelessWidget {
                       : Colors.white.withValues(alpha: 0.36),
                 ),
               ),
-              if (onRetry != null) ...[
-                const SizedBox(height: 16),
-                AuroraButton(
-                  primary: true,
-                  label: 'Reintentar',
-                  icon: Icons.refresh_rounded,
-                  onPressed: onRetry,
-                ),
-              ],
             ],
           ),
         ),
@@ -860,6 +886,7 @@ class _ViajesDeliveryCard extends StatefulWidget {
     required this.statusLabel,
     required this.statusColor,
     required this.onStartRoute,
+    required this.hayEntregaEnRuta,
     super.key,
   });
 
@@ -868,6 +895,7 @@ class _ViajesDeliveryCard extends StatefulWidget {
   final String statusLabel;
   final Color statusColor;
   final VoidCallback onStartRoute;
+  final bool hayEntregaEnRuta;
 
   @override
   State<_ViajesDeliveryCard> createState() => _ViajesDeliveryCardState();
@@ -886,6 +914,10 @@ class _ViajesDeliveryCardState extends State<_ViajesDeliveryCard> {
   void didUpdateWidget(covariant _ViajesDeliveryCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isHighlighted && !oldWidget.isHighlighted) {
+      _expanded = true;
+    }
+    if (widget.delivery.estado.toLowerCase() == 'en_camino' &&
+        oldWidget.delivery.estado.toLowerCase() != 'en_camino') {
       _expanded = true;
     }
   }
@@ -924,7 +956,7 @@ class _ViajesDeliveryCardState extends State<_ViajesDeliveryCard> {
                         children: [
                           Expanded(
                             child: Text(
-                              'Logística #${widget.delivery.idLogistica}',
+                              widget.delivery.codigoViaje ?? 'Sin código viaje',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -958,12 +990,23 @@ class _ViajesDeliveryCardState extends State<_ViajesDeliveryCard> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Pedido #${widget.delivery.idPedido}',
+                        widget.delivery.pedidoCodigo != null && widget.delivery.pedidoCodigo!.isNotEmpty
+                            ? 'Pedido ${widget.delivery.pedidoCodigo}'
+                            : 'Pedido #${widget.delivery.idPedido}',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: isLight ? AuroraPalette.darkBase : Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Logística #${widget.delivery.idLogistica}',
+                        style: TextStyle(
+                          fontSize: 11,
                           color: isLight
-                              ? AuroraPalette.darkBase.withValues(alpha: 0.58)
-                              : Colors.white.withValues(alpha: 0.38),
+                              ? AuroraPalette.darkBase.withValues(alpha: 0.45)
+                              : Colors.white.withValues(alpha: 0.3),
                         ),
                       ),
                     ],
@@ -986,16 +1029,98 @@ class _ViajesDeliveryCardState extends State<_ViajesDeliveryCard> {
                           ),
                           const SizedBox(height: 8),
                           _InfoRow(
-                            icon: Icons.info_outline_rounded,
-                            label: 'Estado del pedido: ${widget.delivery.pedidoEstado ?? 'N/D'}',
+                            icon: Icons.person_outline_rounded,
+                            label: 'Cliente: ${widget.delivery.clienteNombre != null ? "${widget.delivery.clienteNombre} ${widget.delivery.clienteApellido ?? ''}" : 'Sin cliente registrado'}',
                           ),
                           const SizedBox(height: 12),
-                          AuroraButton(
-                            primary: true,
-                            label: 'Iniciar ruta',
-                            icon: Icons.play_arrow_rounded,
-                            onPressed: widget.onStartRoute,
-                          ),
+                          if (widget.delivery.estado.toLowerCase() == 'en_camino')
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              decoration: BoxDecoration(
+                                color: AuroraPalette.accentEnd.withValues(alpha: isLight ? 0.15 : 0.22),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: AuroraPalette.accentEnd.withValues(alpha: 0.35),
+                                  width: 1,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(6),
+                                    decoration: BoxDecoration(
+                                      color: AuroraPalette.accentEnd.withValues(alpha: 0.25),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      Icons.navigation_rounded,
+                                      size: 14,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      'En ruta',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: isLight ? AuroraPalette.darkBase : Colors.white,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else if (widget.hayEntregaEnRuta)
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              decoration: BoxDecoration(
+                                color: isLight
+                                    ? Colors.black.withValues(alpha: 0.05)
+                                    : Colors.white.withValues(alpha: 0.04),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: isLight
+                                      ? Colors.black.withValues(alpha: 0.1)
+                                      : Colors.white.withValues(alpha: 0.08),
+                                  width: 1,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.lock_outline_rounded,
+                                    size: 16,
+                                    color: isLight
+                                        ? AuroraPalette.darkBase.withValues(alpha: 0.45)
+                                        : Colors.white.withValues(alpha: 0.35),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'Completa la entrega en curso primero',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: isLight
+                                            ? AuroraPalette.darkBase.withValues(alpha: 0.55)
+                                            : Colors.white.withValues(alpha: 0.45),
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else
+                            AuroraButton(
+                              primary: true,
+                              label: 'Iniciar ruta',
+                              icon: Icons.play_arrow_rounded,
+                              onPressed: widget.onStartRoute,
+                            ),
                         ],
                       ),
                     )
@@ -1034,6 +1159,7 @@ class _ViajesDeliveryGridCard extends StatefulWidget {
     required this.statusLabel,
     required this.statusColor,
     required this.onStartRoute,
+    required this.hayEntregaEnRuta,
     super.key,
   });
 
@@ -1042,177 +1168,156 @@ class _ViajesDeliveryGridCard extends StatefulWidget {
   final String statusLabel;
   final Color statusColor;
   final VoidCallback onStartRoute;
+  final bool hayEntregaEnRuta;
 
   @override
   State<_ViajesDeliveryGridCard> createState() => _ViajesDeliveryGridCardState();
 }
 
-class _ViajesDeliveryGridCardState extends State<_ViajesDeliveryGridCard>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _animation;
-  bool _showBack = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 600),
-      vsync: this,
-    );
-    _animation = Tween<double>(begin: 0, end: 1).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _toggleCard() {
-    if (_showBack) {
-      _controller.reverse();
+class _ViajesDeliveryGridCardState extends State<_ViajesDeliveryGridCard> {
+  Widget _buildGridAction(bool isLight) {
+    if (widget.delivery.estado.toLowerCase() == 'en_camino') {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        decoration: BoxDecoration(
+          color: AuroraPalette.accentEnd.withValues(alpha: isLight ? 0.15 : 0.22),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: AuroraPalette.accentEnd.withValues(alpha: 0.35),
+            width: 1,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.navigation_rounded,
+              size: 13,
+              color: AuroraPalette.accentEnd,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              'En ruta',
+              style: TextStyle(
+                fontSize: 11,
+                color: isLight ? AuroraPalette.darkBase : Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      );
+    } else if (widget.hayEntregaEnRuta) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        decoration: BoxDecoration(
+          color: isLight
+              ? Colors.black.withValues(alpha: 0.05)
+              : Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isLight
+                ? Colors.black.withValues(alpha: 0.1)
+                : Colors.white.withValues(alpha: 0.08),
+            width: 1,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.lock_outline_rounded,
+              size: 13,
+              color: isLight
+                  ? AuroraPalette.darkBase.withValues(alpha: 0.45)
+                  : Colors.white.withValues(alpha: 0.35),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              'Bloqueado',
+              style: TextStyle(
+                fontSize: 11,
+                color: isLight
+                    ? AuroraPalette.darkBase.withValues(alpha: 0.45)
+                    : Colors.white.withValues(alpha: 0.35),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
     } else {
-      _controller.forward();
+      return AuroraButton(
+        primary: true,
+        label: 'Iniciar',
+        icon: Icons.play_arrow_rounded,
+        onPressed: widget.onStartRoute,
+      );
     }
-    setState(() {
-      _showBack = !_showBack;
-    });
   }
 
   @override
   Widget build(BuildContext context) {
     final isLight = Theme.of(context).brightness == Brightness.light;
 
-    return GestureDetector(
-      onTap: _toggleCard,
-      child: AnimatedBuilder(
-        animation: _animation,
-        builder: (context, child) {
-          final angle = _animation.value * math.pi;
-          final transform = Matrix4.identity()
-            ..setEntry(3, 2, 0.001)
-            ..rotateY(angle);
-
-          return Transform(
-            transform: transform,
-            alignment: Alignment.center,
-            child: GlassCard(
-              padding: const EdgeInsets.all(14),
-              radius: 18,
-              child: angle > math.pi / 2
-                  ? Transform(
-                      transform: Matrix4.identity()..rotateY(math.pi),
-                      alignment: Alignment.center,
-                      child: _buildBackCard(isLight),
-                    )
-                  : _buildFrontCard(isLight),
-            ),
-          );
-        },
-      ),
+    return GlassCard(
+      padding: const EdgeInsets.all(14),
+      radius: 18,
+      child: _buildFrontCard(isLight),
     );
   }
 
   Widget _buildFrontCard(bool isLight) {
+    final tripCode = widget.delivery.codigoViaje ?? 'Sin código viaje';
+    final clientName = widget.delivery.clienteNombre != null
+        ? '${widget.delivery.clienteNombre} ${widget.delivery.clienteApellido ?? ""}'
+        : 'Sin cliente';
+    final orderCode = widget.delivery.pedidoCodigo != null && widget.delivery.pedidoCodigo!.isNotEmpty
+        ? 'Pedido ${widget.delivery.pedidoCodigo}'
+        : 'Pedido #${widget.delivery.idPedido}';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Logística #${widget.delivery.idLogistica}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: isLight ? AuroraPalette.darkBase : Colors.white,
-                ),
-              ),
-            ),
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: widget.statusColor,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
         Text(
-          widget.statusLabel,
+          tripCode,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.8,
-            color: widget.statusColor,
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+            color: isLight ? AuroraPalette.darkBase : Colors.white,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         Text(
-          'Pedido #${widget.delivery.idPedido}',
+          clientName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: isLight 
+                ? AuroraPalette.darkBase.withValues(alpha: 0.8) 
+                : Colors.white.withValues(alpha: 0.8),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          orderCode,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 10,
             color: isLight
                 ? AuroraPalette.darkBase.withValues(alpha: 0.56)
                 : Colors.white.withValues(alpha: 0.36),
           ),
         ),
         const Spacer(),
-        AuroraButton(
-          primary: true,
-          label: 'Iniciar',
-          icon: Icons.play_arrow_rounded,
-          onPressed: widget.onStartRoute,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildBackCard(bool isLight) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const AuroraInsetIcon(icon: Icons.location_on_rounded, size: 42),
-        const SizedBox(height: 12),
-        Text(
-          'Destino',
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.0,
-            color: isLight
-                ? AuroraPalette.darkBase.withValues(alpha: 0.45)
-                : Colors.white.withValues(alpha: 0.32),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          widget.delivery.pedidoDireccion ?? 'Sin dirección registrada',
-          maxLines: 4,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            height: 1.3,
-            fontWeight: FontWeight.w600,
-            color: isLight ? AuroraPalette.darkBase : Colors.white,
-          ),
-        ),
-        const SizedBox(height: 12),
-        AuroraButton(
-          primary: true,
-          label: 'Iniciar',
-          icon: Icons.play_arrow_rounded,
-          onPressed: widget.onStartRoute,
-        ),
+        _buildGridAction(isLight),
       ],
     );
   }

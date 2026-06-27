@@ -45,10 +45,16 @@ class _CompletarEntregaScreenState extends State<CompletarEntregaScreen> {
       return;
     }
 
+    final clientName = widget.entrega.clienteNombre != null
+        ? '${widget.entrega.clienteNombre} ${widget.entrega.clienteApellido ?? ""}'
+        : 'Pedido #${widget.entrega.idPedido}';
+
     final success = await ViajesService.instance.completarEntrega(
       context: context,
       entregaId: entregaId,
+      idPedido: widget.entrega.idPedido,
       nombreReceptor: _nombreController.text.trim(),
+      nombreCliente: clientName,
       observaciones: _observacionesController.text.trim().isEmpty
           ? null
           : _observacionesController.text.trim(),

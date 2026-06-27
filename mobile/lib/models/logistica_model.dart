@@ -16,6 +16,9 @@ class LogisticaModel {
   final String? pedidoLugarLegible;
   final String? clienteNombre;
   final String? clienteApellido;
+  final String? nombreReceptor;
+  final String? observaciones;
+  final String? codigoViaje;
 
   const LogisticaModel({
     required this.idLogistica,
@@ -35,6 +38,9 @@ class LogisticaModel {
     this.pedidoLugarLegible,
     this.clienteNombre,
     this.clienteApellido,
+    this.nombreReceptor,
+    this.observaciones,
+    this.codigoViaje,
   });
 
   factory LogisticaModel.fromJson(Map<String, dynamic> json) {
@@ -58,6 +64,9 @@ class LogisticaModel {
       pedidoLugarLegible: json['pedido_lugar_legible'] as String?,
       clienteNombre: json['cliente_nombre'] as String?,
       clienteApellido: json['cliente_apellido'] as String?,
+      nombreReceptor: json['nombre_receptor'] as String?,
+      observaciones: json['observaciones'] as String?,
+      codigoViaje: json['codigo_viaje'] as String?,
     );
   }
 }

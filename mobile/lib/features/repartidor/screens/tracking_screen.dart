@@ -25,6 +25,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
   List<Map<String, dynamic>> _clientes = [];
   
   dynamic _selectedItem; // LogisticaModel o Map<String, dynamic>
+  bool _hasCenteredMap = false;
   
   final MapController _mapController = MapController();
   static const LatLng _defaultCenter = LatLng(13.979669, -89.563931);
@@ -88,7 +89,8 @@ class _TrackingScreenState extends State<TrackingScreen> {
           _isLoading = false;
         });
 
-        if (_driverLocation != null) {
+        if (_driverLocation != null && !_hasCenteredMap) {
+          _hasCenteredMap = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) {
               try {
@@ -394,7 +396,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
       children: [
         Positioned.fill(
           child: FlutterMap(
-            key: ValueKey('mapa-${_pedidos.length}-${_clientes.length}'),
+            key: const ValueKey('mapa-static'),
             mapController: _mapController,
             options: MapOptions(
               initialCenter: _driverLocation ?? _defaultCenter,

@@ -17,6 +17,7 @@ interface DataTableProps<T> {
   actions?: (row: T) => ReactNode
   keyExtractor: (row: T) => string | number
   emptyMessage?: string
+  rowClassName?: (row: T) => string
 }
 
 export function DataTable<T>({
@@ -27,6 +28,7 @@ export function DataTable<T>({
   actions,
   keyExtractor,
   emptyMessage = 'Sin registros',
+  rowClassName,
 }: DataTableProps<T>) {
   const firstRow = data[0] as Record<string, unknown> | undefined
   const hasCodigo = Boolean(firstRow && typeof firstRow.codigo !== 'undefined')
@@ -89,7 +91,7 @@ export function DataTable<T>({
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.2, delay: idx * 0.03 }}
-                  className="border-b border-white/5 hover:bg-white/[0.03] transition-colors"
+                  className={`border-b border-white/5 hover:bg-white/[0.03] transition-colors ${rowClassName ? rowClassName(row) : ''}`}
                 >
                   {mergedColumns.map((col) => (
                     <td key={String(col.key)} className={`px-4 py-3 text-white/80 align-top ${col.className ?? ''}`}>

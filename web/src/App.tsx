@@ -30,6 +30,7 @@ import { PedidosPage }     from './pages/pedidos/PedidosPage'
 import { LogisticaPage }   from './pages/logistica/LogisticaPage'
 import { EntregasPage }    from './pages/entregas/EntregasPage'
 import { TrackingPage }    from './pages/tracking/TrackingPage'
+import { TrackingDetailPage } from './pages/tracking/TrackingDetailPage'
 import { ReclamosPage }    from './pages/reclamos/ReclamosPage'
 import { ConfiguracionPage } from './pages/configuracion/ConfiguracionPage'
 
@@ -87,6 +88,7 @@ export default function App() {
 
         {/* Admin */}
         <Route path="tracking"      element={<RoleGuard roles={[1]}><TrackingPage /></RoleGuard>} />
+        <Route path="tracking/detalle" element={<RoleGuard roles={[1]}><TrackingDetailPage /></RoleGuard>} />
         <Route path="configuracion" element={<RoleGuard roles={[1]}><ConfiguracionPage /></RoleGuard>} />
 
         {/* 404 dentro del app */}

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
 
+import '../core/widgets/entregado/entrega_completada_splash.dart';
+import '../core/widgets/viajes/ruta_iniciada_splash.dart';
 import '../core/network/api_client.dart';
 import '../core/storage/session_store.dart';
 import '../models/logistica_model.dart';
@@ -64,6 +66,7 @@ class ViajesService {
     }
 
     final navigator = Navigator.of(context);
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -83,6 +86,14 @@ class ViajesService {
         '/logistica/${entrega.idLogistica}/estado',
         data: <String, dynamic>{'estado': 'en_camino'},
       );
+      await _api.client.post(
+        '/tracking',
+        data: <String, dynamic>{
+          'id_pedido': entrega.idPedido,
+          'estado': 'BOOKING_CONFIRMED',
+          'descripcion': 'Reserva confirmada por el transportista (ruta iniciada)'
+        },
+      );
 
       await _cache.setActiveDeliveryForUser(
         userId: userId.toString(),
@@ -96,6 +107,26 @@ class ViajesService {
         progressVisible = false;
       }
 
+      if (context.mounted) {
+        final clientName = entrega.clienteNombre != null
+            ? '${entrega.clienteNombre} ${entrega.clienteApellido ?? ""}'
+            : 'Pedido #${entrega.idPedido}';
+
+        await Navigator.of(context).push(
+          PageRouteBuilder(
+            pageBuilder: (context, animation, secondaryAnimation) => RutaIniciadaSplash(
+              nombreCliente: clientName,
+              gpsActivado: true,
+            ),
+            transitionsBuilder: (context, animation, secondaryAnimation, child) {
+              return FadeTransition(opacity: animation, child: child);
+            },
+            transitionDuration: const Duration(milliseconds: 300),
+            opaque: false,
+          ),
+        );
+      }
+
       return true;
     } catch (error) {
       if (progressVisible && navigator.canPop()) {
@@ -103,7 +134,7 @@ class ViajesService {
         progressVisible = false;
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      scaffoldMessenger.showSnackBar(
         SnackBar(
           content: Text('Error al iniciar ruta: $error'),
           backgroundColor: Colors.redAccent,
@@ -168,10 +199,13 @@ class ViajesService {
   Future<bool> completarEntrega({
     required BuildContext context,
     required int entregaId,
+    required int idPedido,
     required String nombreReceptor,
+    required String nombreCliente,
     String? observaciones,
   }) async {
     final navigator = Navigator.of(context);
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -192,10 +226,37 @@ class ViajesService {
         data: data,
       );
 
+      await _api.client.post(
+        '/tracking',
+        data: <String, dynamic>{
+          'id_pedido': idPedido,
+          'estado': 'OK',
+          'descripcion': 'Entregado a receptor: $nombreReceptor. Observaciones: ${observaciones ?? "Ninguna"}'
+        },
+      );
+
       if (progressVisible && navigator.canPop()) {
         navigator.pop();
         progressVisible = false;
       }
+
+      if (context.mounted) {
+        await Navigator.of(context).push(
+          PageRouteBuilder(
+            pageBuilder: (context, animation, secondaryAnimation) => EntregaCompletadaSplash(
+              nombreCliente: nombreCliente,
+              nombreReceptor: nombreReceptor,
+              fueraDeTiempo: false,
+            ),
+            transitionsBuilder: (context, animation, secondaryAnimation, child) {
+              return FadeTransition(opacity: animation, child: child);
+            },
+            transitionDuration: const Duration(milliseconds: 300),
+            opaque: false,
+          ),
+        );
+      }
+
       return true;
     } catch (error) {
       if (progressVisible && navigator.canPop()) {
@@ -205,7 +266,7 @@ class ViajesService {
 
       if (context.mounted) {
         final serviceException = ViajesServiceException.from(error);
-        ScaffoldMessenger.of(context).showSnackBar(
+        scaffoldMessenger.showSnackBar(
           SnackBar(
             content: Text('Error al completar entrega: ${serviceException.message}'),
             backgroundColor: Colors.redAccent,

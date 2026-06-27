@@ -26,6 +26,9 @@ interface LogisticaRow {
   repartidor_codigo?: string;
   vehiculo_codigo?: string;
   codigo?: string;
+  nombre_receptor?: string | null;
+  observaciones?: string | null;
+  codigo_viaje?: string | null;
 }
 
 const parseId = (value: string | string[] | undefined): number | null => {
@@ -52,6 +55,9 @@ const normalizeLogisticaRow = (row: LogisticaRow): LogisticaRow => ({
   pedido_lugar_legible: row.pedido_lugar_legible ?? null,
   codigo: codigoLogistica(row.id_logistica),
   vehiculo_codigo: codigoVehiculo(row.id_vehiculo),
+  nombre_receptor: row.nombre_receptor ?? null,
+  observaciones: row.observaciones ?? null,
+  codigo_viaje: row.codigo_viaje ?? null,
 });
 
 export const listarLogistica = async (
@@ -64,12 +70,15 @@ export const listarLogistica = async (
       SELECT l.id_logistica, l.id_pedido, l.id_repartidor, l.id_admin, l.id_vehiculo,
              l.estado, l.fecha_creacion,
              e.id_entrega AS id_entrega,
+             e.nombre_receptor AS nombre_receptor,
+             e.observaciones AS observaciones,
+             (SELECT t.codigo_viaje FROM tracking t WHERE t.id_pedido = l.id_pedido ORDER BY t.created_at DESC LIMIT 1) AS codigo_viaje,
              u.nombre AS repartidor_nombre, u.apellido AS repartidor_apellido,
              u.codigo AS repartidor_codigo,
              v.placa AS vehiculo_placa,
              p.direccion_entrega AS pedido_direccion,
              p.estado AS pedido_estado,
-             p.codigo AS pedido_codigo
+             COALESCE(p.codigo, 'PED-' || LPAD(p.id_pedido::text, 5, '0')) AS pedido_codigo
       FROM logistica l
       INNER JOIN usuarios u ON u.id_usuario = l.id_repartidor
       INNER JOIN vehiculos v ON v.id_vehiculo = l.id_vehiculo
@@ -103,12 +112,15 @@ export const obtenerLogistica = async (
       SELECT l.id_logistica, l.id_pedido, l.id_repartidor, l.id_admin, l.id_vehiculo,
              l.estado, l.fecha_creacion,
              e.id_entrega AS id_entrega,
+             e.nombre_receptor AS nombre_receptor,
+             e.observaciones AS observaciones,
+             (SELECT t.codigo_viaje FROM tracking t WHERE t.id_pedido = l.id_pedido ORDER BY t.created_at DESC LIMIT 1) AS codigo_viaje,
              u.nombre AS repartidor_nombre, u.apellido AS repartidor_apellido,
              u.codigo AS repartidor_codigo,
              v.placa AS vehiculo_placa,
              p.direccion_entrega AS pedido_direccion,
              p.estado AS pedido_estado,
-             p.codigo AS pedido_codigo
+             COALESCE(p.codigo, 'PED-' || LPAD(p.id_pedido::text, 5, '0')) AS pedido_codigo
       FROM logistica l
       INNER JOIN usuarios u ON u.id_usuario = l.id_repartidor
       INNER JOIN vehiculos v ON v.id_vehiculo = l.id_vehiculo
@@ -313,11 +325,14 @@ export const listarLogisticaPorRepartidor = async (
       SELECT l.id_logistica, l.id_pedido, l.id_repartidor, l.id_admin, l.id_vehiculo,
              l.estado, l.fecha_creacion,
              e.id_entrega AS id_entrega,
+             e.nombre_receptor AS nombre_receptor,
+             e.observaciones AS observaciones,
+             (SELECT t.codigo_viaje FROM tracking t WHERE t.id_pedido = l.id_pedido ORDER BY t.created_at DESC LIMIT 1) AS codigo_viaje,
              u.nombre AS repartidor_nombre, u.apellido AS repartidor_apellido,
              v.placa AS vehiculo_placa,
              p.direccion_entrega AS pedido_direccion,
              p.estado AS pedido_estado,
-             p.codigo AS pedido_codigo,
+             COALESCE(p.codigo, 'PED-' || LPAD(p.id_pedido::text, 5, '0')) AS pedido_codigo,
              COALESCE(p.latitud, c.latitud) AS pedido_latitud,
              COALESCE(p.longitud, c.longitud) AS pedido_longitud,
              p.lugar_legible AS pedido_lugar_legible,
@@ -330,6 +345,9 @@ export const listarLogisticaPorRepartidor = async (
       INNER JOIN clientes c ON c.id_cliente = p.id_cliente
       LEFT JOIN entregas e ON e.id_logistica = l.id_logistica
       WHERE l.id_repartidor = $1 AND l.estado IN ('asignado', 'en_camino', 'completado', 'cancelado')
+        AND EXISTS (
+          SELECT 1 FROM tracking t WHERE t.id_pedido = l.id_pedido
+        )
       ORDER BY l.id_logistica DESC
       `,
       [idRepartidor]

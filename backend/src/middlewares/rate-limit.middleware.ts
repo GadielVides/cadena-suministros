@@ -12,7 +12,7 @@ export const authLimiter = rateLimit({
 
 export const globalLimiter = rateLimit({
   windowMs,
-  max: 500,
+  max: 10000,
   standardHeaders: true,
   legacyHeaders: false,
   message: { ok: false, mensaje: 'Demasiadas solicitudes, intenta mas tarde' }

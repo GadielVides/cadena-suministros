@@ -14,8 +14,11 @@ const pool = new Pool({
   }
 });
 
-pool.on('connect', () => {
+pool.on('connect', (client) => {
   console.log('✅ Conectado a PostgreSQL');
+  client.query("SET timezone TO 'America/El_Salvador';").catch(err => {
+    console.error('❌ Error setting timezone:', err);
+  });
 });
 
 pool.on('error', (err) => {

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Route, Pencil, Search, Ban } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Plus, Route, Pencil, Search, Ban, ArrowRight } from 'lucide-react'
 import { PageTitle } from '../../components/ui/PageTitle'
 import { DataTable, Column } from '../../components/ui/DataTable'
 import { GlassButton } from '../../components/ui/GlassButton'
@@ -28,6 +29,7 @@ interface Vehiculo { id_vehiculo: number; codigo: string; placa: string }
 
 export function LogisticaPage() {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const [createOpen, setCreateOpen] = useState(false)
   const [editing, setEditing] = useState<Logistica | null>(null)
   const [repartidorFilter, setRepartidorFilter] = useState('')
@@ -149,6 +151,13 @@ export function LogisticaPage() {
         keyExtractor={(r) => r.id_logistica}
         actions={(r) => (
           <div className="flex gap-2">
+            <button
+              onClick={() => navigate(`/tracking/detalle?pedidoId=${r.id_pedido}`)}
+              className="glass-btn p-1.5 text-green-400 hover:text-green-300"
+              title="Ver tracking"
+            >
+              <ArrowRight size={14} strokeWidth={1.5} />
+            </button>
             {r.estado !== 'cancelado' && r.estado !== 'completado' && (
               <>
                 <button

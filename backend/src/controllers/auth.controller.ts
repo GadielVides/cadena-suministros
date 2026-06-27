@@ -289,7 +289,7 @@ export const refreshToken = async (
       id_sucursal: rows[0].id_sucursal,
     });
 
-    res.json({ ok: true, data: { token } });
+    res.json({ ok: true, data: { token, refresh_token } });
   } catch {
     res.status(401).json({ ok: false, mensaje: 'Refresh token invalido' });
   }

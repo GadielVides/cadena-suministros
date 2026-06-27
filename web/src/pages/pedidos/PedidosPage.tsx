@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { PackageCheck, Pencil, Ban } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { PackageCheck, Pencil, Ban, ArrowRight } from 'lucide-react'
 import { PageTitle } from '../../components/ui/PageTitle'
 import { DataTable, Column } from '../../components/ui/DataTable'
 import { GlassModal } from '../../components/ui/GlassModal'
@@ -24,6 +25,7 @@ interface Pedido {
 
 export function PedidosPage() {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const [editing, setEditing] = useState<Pedido | null>(null)
   const [direccion, setDireccion] = useState('')
   const [apiError, setApiError] = useState('')
@@ -124,6 +126,13 @@ export function PedidosPage() {
         keyExtractor={(r) => r.id_pedido}
         actions={(r) => (
           <div className="flex gap-2">
+            <button
+              onClick={() => navigate(`/tracking/detalle?pedidoId=${r.id_pedido}`)}
+              className="glass-btn p-1.5 text-green-400 hover:text-green-300"
+              title="Ver tracking"
+            >
+              <ArrowRight size={14} strokeWidth={1.5} />
+            </button>
             <button
               onClick={() => {
                 setEditing(r)

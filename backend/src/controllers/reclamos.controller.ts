@@ -53,7 +53,7 @@ export const listarReclamos = async (
              r.descripcion, r.estado, r.created_at, r.updated_at,
              c.nombre AS cliente_nombre, c.apellido AS cliente_apellido,
              p.estado AS pedido_estado, p.direccion_entrega AS pedido_direccion,
-             p.codigo AS pedido_codigo
+             COALESCE(p.codigo, 'PED-' || LPAD(p.id_pedido::text, 5, '0')) AS pedido_codigo
       FROM reclamos r
       INNER JOIN clientes c ON c.id_cliente = r.id_cliente
       INNER JOIN pedidos p ON p.id_pedido = r.id_pedido
@@ -93,7 +93,7 @@ export const obtenerReclamo = async (
              r.descripcion, r.estado, r.created_at, r.updated_at,
              c.nombre AS cliente_nombre, c.apellido AS cliente_apellido,
              p.estado AS pedido_estado, p.direccion_entrega AS pedido_direccion,
-             p.codigo AS pedido_codigo
+             COALESCE(p.codigo, 'PED-' || LPAD(p.id_pedido::text, 5, '0')) AS pedido_codigo
       FROM reclamos r
       INNER JOIN clientes c ON c.id_cliente = r.id_cliente
       INNER JOIN pedidos p ON p.id_pedido = r.id_pedido

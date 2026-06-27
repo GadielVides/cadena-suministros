@@ -36,7 +36,7 @@ api.interceptors.response.use(
         )
         useAuthStore.getState().setAuth({
           token: data.data.token,
-          refreshToken: data.data.refresh_token,
+          refreshToken: data.data.refresh_token || refreshToken,
           usuario: useAuthStore.getState().usuario!,
         })
         original.headers.Authorization = `Bearer ${data.data.token}`

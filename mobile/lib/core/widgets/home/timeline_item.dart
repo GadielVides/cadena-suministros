@@ -18,16 +18,12 @@ class TimelineItem extends StatefulWidget {
   State<TimelineItem> createState() => _TimelineItemState();
 }
 
-class _TimelineItemState extends State<TimelineItem> with TickerProviderStateMixin {
+class _TimelineItemState extends State<TimelineItem> with SingleTickerProviderStateMixin {
   bool _isExpanded = false;
-  bool _showRouteSection = false;
 
   late final AnimationController _detailsController;
-  late final AnimationController _routeController;
   late final Animation<Offset> _detailsSlideAnimation;
-  late final Animation<Offset> _routeSlideAnimation;
   late final Animation<double> _detailsFadeAnimation;
-  late final Animation<double> _routeFadeAnimation;
 
   @override
   void initState() {
@@ -49,32 +45,11 @@ class _TimelineItemState extends State<TimelineItem> with TickerProviderStateMix
     _detailsFadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(parent: _detailsController, curve: Curves.easeOut),
     );
-
-    _routeController = AnimationController(
-      duration: const Duration(milliseconds: 500),
-      vsync: this,
-    );
-    _routeSlideAnimation = Tween<Offset>(
-      begin: const Offset(0, -0.3),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: _routeController,
-        curve: Curves.easeOutCubic,
-      ),
-    );
-    _routeFadeAnimation = Tween<double>(
-      begin: 0.0,
-      end: 1.0,
-    ).animate(
-      CurvedAnimation(parent: _routeController, curve: Curves.easeOut),
-    );
   }
 
   @override
   void dispose() {
     _detailsController.dispose();
-    _routeController.dispose();
     super.dispose();
   }
 
@@ -84,18 +59,7 @@ class _TimelineItemState extends State<TimelineItem> with TickerProviderStateMix
 
       if (_isExpanded) {
         _detailsController.forward();
-        Future.delayed(const Duration(milliseconds: 220), () {
-          if (!mounted) {
-            return;
-          }
-          setState(() {
-            _showRouteSection = true;
-          });
-          _routeController.forward();
-        });
       } else {
-        _showRouteSection = false;
-        _routeController.reset();
         _detailsController.reverse();
       }
     });
@@ -174,7 +138,7 @@ class _TimelineItemState extends State<TimelineItem> with TickerProviderStateMix
               if (!widget.isLast)
                 Container(
                   width: 3,
-                  height: _isExpanded ? 128 : 78,
+                  height: _isExpanded ? (widget.entrega.nombreReceptor != null && widget.entrega.nombreReceptor!.trim().isNotEmpty ? 135 : 100) : 78,
                   margin: const EdgeInsets.symmetric(vertical: 4),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -212,10 +176,12 @@ class _TimelineItemState extends State<TimelineItem> with TickerProviderStateMix
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Pedido #${widget.entrega.idPedido}',
+                                  widget.entrega.pedidoCodigo != null && widget.entrega.pedidoCodigo!.trim().isNotEmpty
+                                      ? 'Pedido ${widget.entrega.pedidoCodigo}'
+                                      : 'Pedido #${widget.entrega.idPedido}',
                                   style: TextStyle(
                                     fontSize: 14,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w800,
                                     color: isDark ? Colors.white : Colors.black87,
                                     height: 1.2,
                                   ),
@@ -226,16 +192,16 @@ class _TimelineItemState extends State<TimelineItem> with TickerProviderStateMix
                                 Row(
                                   children: [
                                     Icon(
-                                      Icons.location_on,
+                                      Icons.person,
                                       size: 14,
                                       color: isDark ? Colors.grey[400] : Colors.grey[600],
                                     ),
                                     const SizedBox(width: 4),
                                     Expanded(
                                       child: Text(
-                                        widget.entrega.pedidoDireccion?.isNotEmpty == true
-                                            ? widget.entrega.pedidoDireccion!
-                                            : 'Sin dirección registrada',
+                                        widget.entrega.clienteNombre != null
+                                            ? '${widget.entrega.clienteNombre} ${widget.entrega.clienteApellido ?? ""}'
+                                            : 'Sin cliente registrado',
                                         style: TextStyle(
                                           fontSize: 13,
                                           color: isDark ? Colors.grey[400] : Colors.grey[600],
@@ -289,66 +255,24 @@ class _TimelineItemState extends State<TimelineItem> with TickerProviderStateMix
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 _InfoRow(
-                                  icon: Icons.inventory_2,
-                                  label: 'Entrega',
-                                  value: widget.entrega.idEntrega?.toString() ?? 'Pendiente',
-                                  isDark: isDark,
-                                ),
-                                const SizedBox(height: 8),
-                                _InfoRow(
                                   icon: Icons.local_shipping_rounded,
                                   label: 'Vehículo',
                                   value: widget.entrega.vehiculoPlaca ?? 'Sin placa',
                                   isDark: isDark,
                                 ),
+                                if (widget.entrega.nombreReceptor != null && widget.entrega.nombreReceptor!.trim().isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  _InfoRow(
+                                    icon: Icons.person_pin_rounded,
+                                    label: 'Receptor',
+                                    value: widget.entrega.nombreReceptor!,
+                                    isDark: isDark,
+                                  ),
+                                ],
                               ],
                             ),
                           ),
                         ),
-                        if (_showRouteSection) ...[
-                          Container(
-                            height: 2,
-                            margin: const EdgeInsets.symmetric(vertical: 8),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(1),
-                              gradient: LinearGradient(
-                                colors: isDark
-                                    ? [
-                                        NeumorphicHelper.darkShadowDark.withValues(alpha: 0.5),
-                                        NeumorphicHelper.lightShadowDark.withValues(alpha: 0.2),
-                                      ]
-                                    : [
-                                        NeumorphicHelper.darkShadowLight.withValues(alpha: 0.3),
-                                        NeumorphicHelper.lightShadowLight.withValues(alpha: 0.7),
-                                      ],
-                              ),
-                            ),
-                          ),
-                          SlideTransition(
-                            position: _routeSlideAnimation,
-                            child: FadeTransition(
-                              opacity: _routeFadeAnimation,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _InfoRow(
-                                    icon: Icons.event_note_rounded,
-                                    label: 'Estado',
-                                    value: widget.entrega.estado,
-                                    isDark: isDark,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  _InfoRow(
-                                    icon: Icons.description_outlined,
-                                    label: 'Pedido',
-                                    value: '#${widget.entrega.idPedido}',
-                                    isDark: isDark,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
                       ],
                       if (!_isExpanded)
                         Padding(

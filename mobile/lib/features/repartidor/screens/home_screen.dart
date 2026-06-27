@@ -41,6 +41,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   late Future<List<LogisticaModel>> _deliveriesFuture;
   bool _loadingDeliveries = false;
   bool _trackingInitialized = false;
+  final ValueNotifier<int> _refreshNotifier = ValueNotifier<int>(0);
+  int _timelineLimit = 3;
 
   LogisticaModel? get _entregaEnCamino {
     for (final d in _activeDeliveries) {
@@ -92,6 +94,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    _refreshNotifier.dispose();
     _pageController.dispose();
     _notchController.dispose();
     super.dispose();
@@ -140,7 +143,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   void _refreshDeliveries() {
     setState(() {
       _deliveriesFuture = _loadActiveDeliveries();
+      _timelineLimit = 3;
     });
+    _refreshNotifier.value++;
   }
 
   void _onItemTapped(int index) {
@@ -384,9 +389,17 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     loadingDeliveries: _loadingDeliveries,
                     onRefresh: _refreshDeliveries,
                     buildStamp: _timeStamp(),
+                    timelineLimit: _timelineLimit,
+                    onLoadMore: () {
+                      setState(() {
+                        _timelineLimit += 3;
+                      });
+                    },
                   ),
                   ViajesTab(
                     currentUserId: currentUserId,
+                    refreshNotifier: _refreshNotifier,
+                    onDeliveriesChanged: _refreshDeliveries,
                   ),
                   const TrackingScreen(),
                   _ProfileTab(
@@ -652,6 +665,8 @@ class _DashboardTab extends StatelessWidget {
     required this.loadingDeliveries,
     required this.onRefresh,
     required this.buildStamp,
+    required this.timelineLimit,
+    required this.onLoadMore,
   });
 
   final String userName;
@@ -660,6 +675,8 @@ class _DashboardTab extends StatelessWidget {
   final bool loadingDeliveries;
   final VoidCallback onRefresh;
   final String buildStamp;
+  final int timelineLimit;
+  final VoidCallback onLoadMore;
 
   @override
   Widget build(BuildContext context) {
@@ -719,8 +736,10 @@ class _DashboardTab extends StatelessWidget {
                   countLabel: 'Activas: ${loaded ? deliveries.where((d) => d.estado.toLowerCase() == 'en_camino').length : 0}',
                 ),
                 TimelineList(
-                  entregas: deliveries.take(3).toList(),
+                  entregas: deliveries.take(timelineLimit).toList(),
                   isLoading: loadingDeliveries && !loaded,
+                  hasMore: deliveries.length > timelineLimit,
+                  onLoadMore: onLoadMore,
                 ),
               ],
             );
