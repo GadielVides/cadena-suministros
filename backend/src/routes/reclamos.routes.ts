@@ -136,6 +136,6 @@ const router = Router();
 router.get('/', verificarToken, verificarRol(1, 2), listarReclamos);
 router.get('/:id', verificarToken, verificarRol(1, 2), obtenerReclamo);
 router.post('/', verificarToken, verificarRol(1, 2), crearReclamo);
-router.put('/:id/estado', verificarToken, verificarRol(1), actualizarEstadoReclamo);
+router.put('/:id/estado', verificarToken, verificarRol(1, 2), actualizarEstadoReclamo);
 
 export default router;

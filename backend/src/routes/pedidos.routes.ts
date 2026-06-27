@@ -142,7 +142,7 @@ const router = Router();
 
 router.get('/', verificarToken, verificarRol(1, 2), listarPedidos);
 router.get('/:id', verificarToken, verificarRol(1, 2, 4), obtenerPedido);
-router.put('/:id/estado', verificarToken, verificarRol(1), actualizarEstadoPedido);
-router.put('/:id', verificarToken, verificarRol(1), actualizarPedido);
+router.put('/:id/estado', verificarToken, verificarRol(1, 2), actualizarEstadoPedido);
+router.put('/:id', verificarToken, verificarRol(1, 2), actualizarPedido);
 
 export default router;

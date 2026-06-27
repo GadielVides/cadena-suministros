@@ -142,9 +142,9 @@ const router = Router();
  */
 
 router.get('/', verificarToken, verificarRol(1, 3), listarVehiculos);
-router.get('/:id', verificarToken, verificarRol(1), obtenerVehiculo);
-router.post('/', verificarToken, verificarRol(1), crearVehiculo);
-router.put('/:id', verificarToken, verificarRol(1), actualizarVehiculo);
+router.get('/:id', verificarToken, verificarRol(1, 3), obtenerVehiculo);
+router.post('/', verificarToken, verificarRol(1, 3), crearVehiculo);
+router.put('/:id', verificarToken, verificarRol(1, 3), actualizarVehiculo);
 router.delete('/:id', verificarToken, verificarRol(1), eliminarVehiculo);
 
 export default router;

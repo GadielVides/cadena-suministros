@@ -170,11 +170,11 @@ router.get(
 router.get(
   '/stock-bajo',
   verificarToken,
-  verificarRol(1, 3),
+  verificarRol(1, 2, 3),
   listarStockBajo
 );
-router.get('/:id', verificarToken, verificarRol(1, 3), obtenerInventario);
-router.post('/', verificarToken, verificarRol(1, 3), crearInventario);
-router.put('/:id', verificarToken, verificarRol(1, 3), actualizarInventario);
+router.get('/:id', verificarToken, verificarRol(1, 2, 3), obtenerInventario);
+router.post('/', verificarToken, verificarRol(1, 2, 3), crearInventario);
+router.put('/:id', verificarToken, verificarRol(1, 2, 3), actualizarInventario);
 
 export default router;

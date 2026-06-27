@@ -87,13 +87,13 @@ const router = Router();
  *         $ref: '#/components/responses/ServerError'
  */
 
-router.get('/', verificarToken, verificarRol(1, 3), listarKardex);
+router.get('/', verificarToken, verificarRol(1, 2, 3), listarKardex);
 router.get(
   '/inventario/:id_inventario',
   verificarToken,
-  verificarRol(1, 3),
+  verificarRol(1, 2, 3),
   listarKardexPorInventario
 );
-router.post('/ajuste', verificarToken, verificarRol(1, 3), crearAjusteKardex);
+router.post('/ajuste', verificarToken, verificarRol(1, 2, 3), crearAjusteKardex);
 
 export default router;

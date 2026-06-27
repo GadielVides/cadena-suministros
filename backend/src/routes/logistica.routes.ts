@@ -151,10 +151,10 @@ router.get(
   verificarRol(4),
   listarLogisticaPorRepartidor
 );
-router.get('/', verificarToken, verificarRol(1), listarLogistica);
-router.get('/:id', verificarToken, verificarRol(1, 4), obtenerLogistica);
-router.post('/', verificarToken, verificarRol(1), crearLogistica);
-router.put('/:id/estado', verificarToken, verificarRol(1, 4), actualizarEstadoLogistica);
-router.put('/:id', verificarToken, verificarRol(1), actualizarLogistica);
+router.get('/', verificarToken, verificarRol(1, 3), listarLogistica);
+router.get('/:id', verificarToken, verificarRol(1, 3, 4), obtenerLogistica);
+router.post('/', verificarToken, verificarRol(1, 3), crearLogistica);
+router.put('/:id/estado', verificarToken, verificarRol(1, 3, 4), actualizarEstadoLogistica);
+router.put('/:id', verificarToken, verificarRol(1, 3), actualizarLogistica);
 
 export default router;

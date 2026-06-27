@@ -135,10 +135,10 @@ const router = Router();
  *         $ref: '#/components/responses/ServerError'
  */
 
-router.get('/', verificarToken, verificarRol(1, 3), listarBodegas);
-router.get('/:id', verificarToken, verificarRol(1, 3), obtenerBodega);
-router.post('/', verificarToken, verificarRol(1), crearBodega);
-router.put('/:id', verificarToken, verificarRol(1), actualizarBodega);
+router.get('/', verificarToken, verificarRol(1, 2, 3), listarBodegas);
+router.get('/:id', verificarToken, verificarRol(1, 2, 3), obtenerBodega);
+router.post('/', verificarToken, verificarRol(1, 3), crearBodega);
+router.put('/:id', verificarToken, verificarRol(1, 3), actualizarBodega);
 router.delete('/:id', verificarToken, verificarRol(1), eliminarBodega);
 
 export default router;
