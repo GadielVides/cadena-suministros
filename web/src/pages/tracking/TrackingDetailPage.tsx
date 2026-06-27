@@ -78,6 +78,14 @@ function getEstadoColor(estado: string) {
   return 'default'
 }
 
+function getEstadoDescripcion(estado: string): string {
+  for (const items of Object.values(ESTADOS_GRUPOS)) {
+    const item = items.find((i) => i.codigo === estado)
+    if (item) return item.descripcion
+  }
+  return estado
+}
+
 function SelectEstados({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <select
@@ -256,6 +264,9 @@ export function TrackingDetailPage() {
                     <div className="flex items-center justify-between gap-3 mb-2">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className={`font-bold text-base ${estadoTextClass}`}>
+                          {getEstadoDescripcion(track.estado)}
+                        </span>
+                        <span className="font-mono text-xs px-2 py-0.5 rounded bg-white/10 text-white/70">
                           {track.estado}
                         </span>
                         {isFirst && (
